@@ -1,0 +1,279 @@
+{
+  "name": "Кунгурская ССМП — критерии контроля качества карт вызова",
+  "inconclusiveResults": [
+    "01",
+    "02",
+    "03",
+    "04",
+    "05",
+    "06",
+    "07",
+    "08",
+    "09"
+  ],
+  "rules": [
+    {
+      "id": "R-01",
+      "title": "ВАШ при болевом синдроме",
+      "source": "Кунгурская ССМП, п. 1",
+      "severity": "Warning",
+      "message": "В тексте карты описана боль, но не заполнена шкала боли ВАШ.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "ai.pain",
+          "op": "IsTrue",
+          "values": []
+        }
+      ],
+      "unless": [
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "28"
+          ]
+        }
+      ],
+      "check": {
+        "type": "Required",
+        "paths": [
+          "vash"
+        ]
+      }
+    },
+    {
+      "id": "R-02",
+      "title": "ВАШ у онкологического пациента (по диагнозу)",
+      "source": "Кунгурская ССМП, п. 1",
+      "severity": "Error",
+      "message": "Диагноз из рубрики C (ЗНО), но не заполнена шкала боли ВАШ.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "StartsWith",
+          "values": [
+            "C"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "28"
+          ]
+        }
+      ],
+      "check": {
+        "type": "Required",
+        "paths": [
+          "vash"
+        ]
+      }
+    },
+    {
+      "id": "R-03",
+      "title": "ВАШ у онкологического пациента (по анамнезу)",
+      "source": "Кунгурская ССМП, п. 1",
+      "severity": "Warning",
+      "message": "В анамнезе указано онкологическое заболевание, но не заполнена шкала боли ВАШ.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "ai.oncology",
+          "op": "IsTrue",
+          "values": []
+        }
+      ],
+      "unless": [
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "28"
+          ]
+        },
+        {
+          "path": "diagnosis.main",
+          "op": "StartsWith",
+          "values": [
+            "C"
+          ]
+        }
+      ],
+      "check": {
+        "type": "Required",
+        "paths": [
+          "vash"
+        ]
+      }
+    },
+    {
+      "id": "R-04",
+      "title": "Описание и локализация боли",
+      "source": "Кунгурская ССМП, п. 2",
+      "severity": "Warning",
+      "message": "В тексте описана боль, но не указаны её локализация и описание (поле «Локализация боли» или локальный статус).",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "ai.pain",
+          "op": "IsTrue",
+          "values": []
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "RequiredAny",
+        "paths": [
+          "painLocalization",
+          "localStatus"
+        ]
+      }
+    },
+    {
+      "id": "R-05",
+      "title": "Иррадиация боли при ОКС",
+      "source": "Кунгурская ССМП, п. 2",
+      "severity": "Warning",
+      "message": "При ОКС должна быть указана иррадиация боли либо её отсутствие (поле «Иррадиация боли» или локальный статус).",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I20.0-I22.8"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I20.1",
+            "I20.8",
+            "I20.9"
+          ]
+        },
+        {
+          "path": "painIrradiation",
+          "op": "Exists",
+          "values": []
+        }
+      ],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "localStatus"
+        ],
+        "values": [
+          "иррадиац"
+        ]
+      }
+    },
+    {
+      "id": "R-06",
+      "title": "Кеторол при гипертонической болезни",
+      "source": "Кунгурская ССМП, п. 3",
+      "severity": "Error",
+      "message": "При диагнозах I10 и I11 кеторол не назначается.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I10",
+            "I11"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "NotContains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "кеторол"
+        ]
+      }
+    },
+    {
+      "id": "R-07",
+      "title": "Анальгетики при ОРВИ",
+      "source": "Кунгурская ССМП, п. 4",
+      "severity": "Error",
+      "message": "При диагнозах J00–J21.9 не назначаются баралгин, спазган, анальгин, спазмалгон (допустимо при судорогах или рвоте).",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "J00-J21.9"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "ai.seizures",
+          "op": "IsTrue",
+          "values": []
+        },
+        {
+          "path": "ai.vomiting",
+          "op": "IsTrue",
+          "values": []
+        }
+      ],
+      "check": {
+        "type": "NotContains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "баралгин",
+          "спазган",
+          "анальгин",
+          "спазмалгон"
+        ]
+      }
+    },
+    {
+      "id": "R-08",
+      "title": "Прививочный анамнез у детей",
+      "source": "Кунгурская ССМП, п. 5",
+      "severity": "Warning",
+      "message": "Пациенту меньше 18 лет, но в анамнезе и эпиданамнезе нет сведений о прививках.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "patient.age",
+          "op": "LessThan",
+          "values": [
+            "18"
+          ]
+        },
+        {
+          "path": "ai.vaccine",
+          "op": "IsFalse",
+          "values": []
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "Fail",
+        "paths": [
+          "anamnesis",
+          "epidAnamnesis"
+        ]
+      }
+    }
+  ]
+}

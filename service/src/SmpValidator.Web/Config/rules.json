@@ -274,6 +274,251 @@
           "epidAnamnesis"
         ]
       }
+    },
+    {
+      "id": "R-09",
+      "title": "Фортелизин только при I21.2",
+      "source": "Кунгурская ССМП, п. 6",
+      "severity": "Error",
+      "message": "Фортелизин применён, но основной диагноз не I21.2.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "manipulations[].name",
+          "op": "Contains",
+          "values": [
+            "фортелизин"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "InMkbRange",
+        "paths": [
+          "diagnosis.main"
+        ],
+        "values": [
+          "I21.2"
+        ]
+      }
+    },
+    {
+      "id": "R-10",
+      "title": "Время и количество манипуляций",
+      "source": "Кунгурская ССМП, п. 7",
+      "severity": "Error",
+      "message": "У каждого медикамента и манипуляции должно быть время, а количество не равно 0 (расходные материалы не проверяются).",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "manipulations[]",
+          "op": "Exists",
+          "values": []
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "EachItemFilled",
+        "paths": [
+          "manipulations[]"
+        ],
+        "itemKinds": [
+          "medication",
+          "procedure"
+        ],
+        "fields": [
+          "time",
+          "quantity"
+        ]
+      }
+    },
+    {
+      "id": "R-11",
+      "title": "Шкала LAMS при ОНМК",
+      "source": "Кунгурская ССМП, п. 9",
+      "severity": "Error",
+      "message": "При ОНМК (I60–I64) должна быть заполнена шкала LAMS.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I60-I64"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "Required",
+        "paths": [
+          "lams"
+        ]
+      }
+    },
+    {
+      "id": "R-12",
+      "title": "Медорганизация при госпитализации",
+      "source": "Кунгурская ССМП, п. 10",
+      "severity": "Error",
+      "message": "При результате 11–14 должно быть указано название стационара или поликлиники.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "11",
+            "12",
+            "13",
+            "14"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "Required",
+        "paths": [
+          "result.hospital"
+        ]
+      }
+    },
+    {
+      "id": "R-13",
+      "title": "Диагноз F43 не используется",
+      "source": "Кунгурская ССМП, п. 11",
+      "severity": "Error",
+      "message": "Вместо F43 следует указывать R45.7.",
+      "whenLogic": "All",
+      "when": [],
+      "unless": [],
+      "check": {
+        "type": "NotStartsWith",
+        "paths": [
+          "diagnosis.main"
+        ],
+        "values": [
+          "F43"
+        ]
+      }
+    },
+    {
+      "id": "R-14",
+      "title": "Литера W не может быть основным диагнозом",
+      "source": "Кунгурская ССМП, п. 12",
+      "severity": "Error",
+      "message": "Коды с литерой W — уточняющие, их указывают вторым диагнозом.",
+      "whenLogic": "All",
+      "when": [],
+      "unless": [],
+      "check": {
+        "type": "NotStartsWith",
+        "paths": [
+          "diagnosis.main"
+        ],
+        "values": [
+          "W"
+        ]
+      }
+    },
+    {
+      "id": "R-15",
+      "title": "Результат при констатации смерти",
+      "source": "Кунгурская ССМП, п. 13",
+      "severity": "Error",
+      "message": "При диагнозе смерти результат может быть только 19, 28 или 29.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "R95-R99",
+            "I46.1",
+            "I46.9"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "InSet",
+        "paths": [
+          "result.code"
+        ],
+        "values": [
+          "19",
+          "28",
+          "29"
+        ]
+      }
+    },
+    {
+      "id": "R-16",
+      "title": "Литера O у небеременных",
+      "source": "Кунгурская ССМП, п. 14",
+      "severity": "Error",
+      "message": "Пациентка не беременна — диагноз с литерой O недопустим.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "patient.pregnant",
+          "op": "IsFalse",
+          "values": []
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "NotStartsWith",
+        "paths": [
+          "diagnosis.main"
+        ],
+        "values": [
+          "O"
+        ]
+      }
+    },
+    {
+      "id": "R-17",
+      "title": "Хронология вызова",
+      "source": "Кунгурская ССМП, п. 15",
+      "severity": "Warning",
+      "message": "Нарушена последовательность времён вызова.",
+      "whenLogic": "All",
+      "when": [],
+      "unless": [],
+      "check": {
+        "type": "TimeOrder",
+        "paths": [
+          "times.accepted",
+          "times.transferred",
+          "times.departure",
+          "times.arrival",
+          "times.transportStart",
+          "times.hospitalArrival",
+          "times.completed",
+          "times.returned"
+        ]
+      }
+    },
+    {
+      "id": "R-18",
+      "title": "Обязательные времена вызова",
+      "source": "Кунгурская ССМП, п. 15",
+      "severity": "Error",
+      "message": "Не заполнены обязательные времена: принятие, передача бригаде, выезд, прибытие, завершение.",
+      "whenLogic": "All",
+      "when": [],
+      "unless": [],
+      "check": {
+        "type": "Required",
+        "paths": [
+          "times.accepted",
+          "times.transferred",
+          "times.departure",
+          "times.arrival",
+          "times.completed"
+        ]
+      }
     }
   ]
 }

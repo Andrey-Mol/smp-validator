@@ -519,6 +519,195 @@
           "times.completed"
         ]
       }
+    },
+    {
+      "id": "R-19",
+      "title": "Кислород при инфаркте и SpO₂ > 90 %",
+      "source": "Кунгурская ССМП, п. 16",
+      "severity": "Error",
+      "message": "При инфаркте миокарда и сатурации выше 90 % кислородотерапия не показана.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I21"
+          ]
+        },
+        {
+          "path": "vitals.saturation",
+          "op": "GreaterThan",
+          "values": [
+            "90"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "NotContains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "кислород",
+          "оксигенотерап"
+        ]
+      }
+    },
+    {
+      "id": "R-20",
+      "title": "Повторная ЭКГ при инфаркте",
+      "source": "Кунгурская ССМП, п. 17",
+      "severity": "Error",
+      "message": "При инфаркте миокарда должна быть повторная ЭКГ.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I21"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "14",
+            "19",
+            "28",
+            "29"
+          ]
+        }
+      ],
+      "check": {
+        "type": "ItemCountAtLeast",
+        "paths": [
+          "ecg[]"
+        ],
+        "number": 2
+      }
+    },
+    {
+      "id": "R-21",
+      "title": "Обязательные поля ЭКГ",
+      "source": "Кунгурская ССМП, п. 17.1",
+      "severity": "Error",
+      "message": "У ЭКГ должны быть заполнены время, ритм, ось и ЧСС.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "ecg[]",
+          "op": "Exists",
+          "values": []
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "EachItemFilled",
+        "paths": [
+          "ecg[]"
+        ],
+        "fields": [
+          "time",
+          "rhythm",
+          "axis",
+          "hr"
+        ]
+      }
+    },
+    {
+      "id": "R-22",
+      "title": "Аспирин 250 мг при инфаркте",
+      "source": "Кунгурская ССМП, п. 18",
+      "severity": "Error",
+      "message": "При инфаркте миокарда должен быть назначен аспирин в суммарной дозе 250 мг.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I21"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "ItemDoseEquals",
+        "paths": [
+          "manipulations[]"
+        ],
+        "values": [
+          "аспирин",
+          "ацетилсалицил"
+        ],
+        "fields": [
+          "dose"
+        ],
+        "number": 250
+      }
+    },
+    {
+      "id": "R-23",
+      "title": "Гепарин 4000 ЕД при инфаркте",
+      "source": "Кунгурская ССМП, п. 19",
+      "severity": "Error",
+      "message": "При инфаркте миокарда должен быть назначен гепарин в дозе 4000 ЕД.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I21"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "ItemDoseEquals",
+        "paths": [
+          "manipulations[]"
+        ],
+        "values": [
+          "гепарин"
+        ],
+        "fields": [
+          "dose"
+        ],
+        "number": 4000
+      }
+    },
+    {
+      "id": "R-24",
+      "title": "Морфин при низком давлении",
+      "source": "Кунгурская ССМП, п. 20",
+      "severity": "Error",
+      "message": "При систолическом АД ниже 110 мм рт. ст. морфин не назначается.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "vitals.systolicBp",
+          "op": "LessThan",
+          "values": [
+            "110"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "NotContains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "морфин"
+        ]
+      }
     }
   ]
 }

@@ -1,0 +1,70 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using SmpValidator.Ai;
+using SmpValidator.Core;
+using SmpValidator.Web;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.ConfigureHttpJsonOptions(o =>
+{
+    o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    o.SerializerOptions.Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
+});
+
+string baseDir = AppContext.BaseDirectory;
+string Rooted(string p) => Path.IsPathRooted(p) ? p : Path.Combine(baseDir, p);
+string rulesPath = Rooted(builder.Configuration["RulesPath"] ?? "Config/rules.json");
+string samplesDir = Path.Combine(baseDir, "Samples");
+string dataDir = Rooted(builder.Configuration["Data:Directory"] ?? "Data");
+string? adminKey = builder.Configuration["Admin:Key"];
+var aiOptions = builder.Configuration.GetSection("Ai").Get<AiOptions>() ?? new AiOptions();
+aiOptions.ModelDirectory = Rooted(aiOptions.ModelDirectory);
+
+var ruleSet = CardValidator.LoadRules(rulesPath);
+var engine = new RulesEngine(ruleSet);
+// Нейросеть необязательна: без модели сервис работает только на формальных правилах.
+var analyzer = new AnalyzerHolder(aiOptions);
+analyzer.Reload();
+var validator = new CardValidator(engine, analyzer);
+
+var store = new CardStore(dataDir);
+// При первом запуске кладём в хранилище демонстрационные карты (XML АДИС из Samples/adis)
+if (store.IsEmpty && builder.Configuration.GetValue("Data:SeedSamples", true) && Directory.Exists(Path.Combine(samplesDir, "adis")))
+    foreach (var f in Directory.GetFiles(Path.Combine(samplesDir, "adis"), "*.xml").OrderBy(f => f, StringComparer.Ordinal))
+        store.Upload(Path.GetFileName(f), File.ReadAllBytes(f));
+
+var reports = new ConcurrentDictionary<string, (DateTime Updated, ValidationReport Report)>();
+ValidationReport ReportFor(CardMeta m)
+{
+    if (reports.TryGetValue(m.Id, out var r) && r.Updated == m.UpdatedAt) return r.Report;
+    var rep = validator.Validate(store.GetCard(m.Id)!);
+    reports[m.Id] = (m.UpdatedAt, rep);
+    return rep;
+}
+
+var app = builder.Build();
+app.Logger.LogInformation("Правил: {Count}. Нейросеть: {Status}. Данные: {Dir}", ruleSet.Rules.Count, analyzer.Status, dataDir);
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
+bool AdminOk(HttpRequest r) => string.IsNullOrEmpty(adminKey) || r.Headers["X-Admin-Key"] == adminKey;
+static IResult Bad(string error) => Results.BadRequest(new { error });
+static async Task<JsonObject?> ReadCard(HttpRequest req)
+{
+    try
+    {
+        return await JsonNode.ParseAsync(req.Body, documentOptions: new() { CommentHandling = JsonCommentHandling.Skip }) as JsonObject;
+    }
+    catch (JsonException) { return null; }
+}
+
+// ======================================================= проверка карты
+
+app.MapPost("/api/cards/validate", async (HttpRequest req) =>
+    await ReadCard(req) is { } card ? Results.Ok(validator.Validate(card)) : Bad("Ожидается JSON-объект карты"));
+
+// Проверка карты из файла: XML АДИС или JSON
+
+app.Run();

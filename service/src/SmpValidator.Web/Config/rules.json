@@ -708,6 +708,296 @@
           "морфин"
         ]
       }
+    },
+    {
+      "id": "R-25",
+      "title": "Воротник Шанца при ЧМТ",
+      "source": "Кунгурская ССМП, п. 21",
+      "severity": "Error",
+      "message": "При травме головы и госпитализации нужен воротник Шанца.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "S02.0",
+            "S02.1",
+            "S02.7-S02.9",
+            "S06.0-S09.9"
+          ]
+        },
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "11",
+            "13"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "diagnosis.second",
+          "op": "InMkbRange",
+          "values": [
+            "S42.0"
+          ]
+        }
+      ],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "воротник",
+          "шанц"
+        ]
+      }
+    },
+    {
+      "id": "R-26",
+      "title": "Шинирование при переломах",
+      "source": "Кунгурская ССМП, п. 22",
+      "severity": "Error",
+      "message": "При переломе конечности нужно наложение шины (шинирование).",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "S42-S43.0",
+            "S52-S53.1",
+            "S62-S63.7",
+            "S72-S74.9",
+            "S82-S84.8",
+            "S92-S93"
+          ]
+        },
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "11",
+            "13",
+            "22"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "шин"
+        ]
+      }
+    },
+    {
+      "id": "R-27",
+      "title": "Транспортировка на щите",
+      "source": "Кунгурская ССМП, п. 23",
+      "severity": "Error",
+      "message": "При травме позвоночника и таза нужна транспортировка на щите.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "T09.3",
+            "S12-S14.1",
+            "S22.0",
+            "S22.9",
+            "S32"
+          ]
+        },
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "11",
+            "13"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "щит"
+        ]
+      }
+    },
+    {
+      "id": "R-28",
+      "title": "Повторная ЭКГ при антиаритмиках",
+      "source": "Кунгурская ССМП, п. 24",
+      "severity": "Error",
+      "message": "После введения антиаритмического препарата нужна повторная ЭКГ.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "manipulations[].name",
+          "op": "Contains",
+          "values": [
+            "метопролол",
+            "амиодарон",
+            "кордарон",
+            "анаприлин",
+            "беталок",
+            "новокаинамид",
+            "изоптин",
+            "верапамил"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "manipulations[].name",
+          "op": "Contains",
+          "values": [
+            "отказ от экг"
+          ]
+        }
+      ],
+      "check": {
+        "type": "ItemCountAtLeast",
+        "paths": [
+          "ecg[]"
+        ],
+        "number": 2
+      }
+    },
+    {
+      "id": "R-29",
+      "title": "Стационар с «+» при результате 11",
+      "source": "Кунгурская ССМП, п. 25",
+      "severity": "Warning",
+      "message": "При результате 11 название стационара должно быть отмечено «+».",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "result.code",
+          "op": "Equals",
+          "values": [
+            "11"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "result.hospital"
+        ],
+        "values": [
+          "+"
+        ]
+      }
+    },
+    {
+      "id": "R-30",
+      "title": "Мониторирование в автомобиле",
+      "source": "Кунгурская ССМП, п. 26",
+      "severity": "Warning",
+      "message": "При ОКС и ОНМК в автомобиле должно проводиться мониторирование.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I21-I22.9",
+            "I64"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "14",
+            "19",
+            "28",
+            "29"
+          ]
+        }
+      ],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "монитор"
+        ]
+      }
+    },
+    {
+      "id": "R-31",
+      "title": "Глюкоза 5 % с амиодароном",
+      "source": "Кунгурская ССМП, п. 28",
+      "severity": "Warning",
+      "message": "Амиодарон (кордарон) вводится на 5 % глюкозе при сахаре крови ниже 20 ммоль/л.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "manipulations[].name",
+          "op": "Contains",
+          "values": [
+            "амиодарон",
+            "кордарон"
+          ]
+        },
+        {
+          "path": "vitals.glucose",
+          "op": "LessThan",
+          "values": [
+            "20"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I00-I09"
+          ]
+        },
+        {
+          "path": "diagnosis.second",
+          "op": "InMkbRange",
+          "values": [
+            "I00-I09"
+          ]
+        },
+        {
+          "path": "manipulations[].name",
+          "op": "Contains",
+          "values": [
+            "реанимац"
+          ]
+        }
+      ],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "глюкоз"
+        ]
+      }
     }
   ]
 }

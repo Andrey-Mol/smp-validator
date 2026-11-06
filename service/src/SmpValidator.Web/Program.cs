@@ -66,5 +66,21 @@ app.MapPost("/api/cards/validate", async (HttpRequest req) =>
     await ReadCard(req) is { } card ? Results.Ok(validator.Validate(card)) : Bad("Ожидается JSON-объект карты"));
 
 // Проверка карты из файла: XML АДИС или JSON
+app.MapPost("/api/cards/validate-file", async (IFormFile file) =>
+{
+    if (file.Length == 0) return Bad("Файл пуст");
+    if (file.Length > 2_000_000) return Bad("Файл больше 2 МБ");
+    using var ms = new MemoryStream();
+    await file.CopyToAsync(ms);
+    try
+    {
+        var text = AdisCard.DecodeFile(ms.ToArray());
+        JsonObject card = AdisCard.LooksLikeAdis(text)
+            ? AdisCard.ToCard(AdisCard.Parse(text))
+            : JsonNode.Parse(text, documentOptions: new() { CommentHandling = JsonCommentHandling.Skip })!.AsObject();
+        return Results.Ok(new { card, report = validator.Validate(card) });
+    }
+    catch (Exception ex) { return Bad("Не удалось прочитать карту: " + ex.Message); }
+}).DisableAntiforgery();
 
 app.Run();

@@ -83,4 +83,41 @@ app.MapPost("/api/cards/validate-file", async (IFormFile file) =>
     catch (Exception ex) { return Bad("Не удалось прочитать карту: " + ex.Message); }
 }).DisableAntiforgery();
 
+app.MapPost("/api/ai/analyze", (TextRequest r) =>
+    !analyzer.Loaded ? Results.Problem("Нейросеть не загружена: " + analyzer.Status, statusCode: 503)
+                     : Results.Ok(analyzer.Analyze(r.Complaints ?? "", r.Anamnesis ?? "", r.EpidAnamnesis).Features.Values));
+
+app.MapGet("/api/rules", () => ruleSet.Rules.Select(r => new
+{
+    r.Id, r.Title, r.Source, Severity = r.Severity.ToString(), r.UsesAi, r.Message
+}));
+
+// Примеры для демонстрационной страницы: JSON-карты и XML АДИС
+app.MapGet("/api/samples", () =>
+{
+    var list = new List<object>();
+    if (Directory.Exists(samplesDir))
+        foreach (var f in Directory.GetFiles(samplesDir, "*.*", SearchOption.AllDirectories)
+                     .Where(f => f.EndsWith(".json") || f.EndsWith(".xml")).OrderBy(f => f, StringComparer.Ordinal))
+        {
+            var rel = Path.GetRelativePath(samplesDir, f).Replace('\\', '/');
+            var text = File.ReadAllText(f);
+            var title = f.EndsWith(".xml") ? CardPath.AsString(AdisCard.ToCard(AdisCard.Parse(text))["title"]) + " (XML АДИС)"
+                                           : JsonNode.Parse(text)?["title"]?.GetValue<string>();
+            list.Add(new { file = rel, title = title ?? rel });
+        }
+    return list;
+});
+
+app.MapGet("/api/samples/{**file}", (string file) =>
+{
+    var path = Path.GetFullPath(Path.Combine(samplesDir, file));
+    if (!path.StartsWith(Path.GetFullPath(samplesDir)) || !File.Exists(path)) return Results.NotFound();
+    var text = File.ReadAllText(path);
+    // XML отдаём уже переведённым во внутреннюю карту — так демо-страница работает с одним форматом
+    return path.EndsWith(".xml")
+        ? Results.Text(AdisCard.ToCard(AdisCard.Parse(text)).ToJsonString(CardValidator.Json), "application/json; charset=utf-8")
+        : Results.Text(text, "application/json; charset=utf-8");
+});
+
 app.Run();

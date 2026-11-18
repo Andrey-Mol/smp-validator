@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Демо проверки карты — контроль качества карт СМП</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #fff; --ink: #1d2733; --muted: #66727f; --line: #dfe4ea;
+    --err: #c62828; --err-bg: #fdecec; --warn: #b26a00; --warn-bg: #fff4e0; --info: #3563a8; --info-bg: #e9f0fb;
+    --ok: #2e7d32; --ok-bg: #e8f5e9; --accent: #1f5fae;
+    --pain: #ffd3cf; --oncology: #e3d4ff; --vaccine: #cfeeda; --seizures: #ffe7a8; --vomiting: #cde6ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 "Segoe UI", Roboto, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: #16324f; color: #fff; padding: 14px 24px; display: flex; align-items: baseline; gap: 16px; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header span { color: #b9c8d8; font-size: 13px; }
+  #status { margin-left: auto; font-size: 12px; }
+  main { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; gap: 16px; padding: 16px 24px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  h3 { font-size: 13px; margin: 18px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  select, button, textarea { font: inherit; }
+  select { width: 100%; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  textarea { width: 100%; height: 440px; font: 12px/1.45 Consolas, "Courier New", monospace; border: 1px solid var(--line);
+             border-radius: 6px; padding: 8px; resize: vertical; }
+  .row { display: flex; gap: 8px; margin: 10px 0; align-items: center; }
+  button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .6; cursor: wait; }
+  label.file { border: 1px dashed #9fb0c2; border-radius: 6px; padding: 6px 12px; cursor: pointer; color: var(--muted); }
+  label.file input { display: none; }
+  .summary { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+  .pill { border-radius: 999px; padding: 3px 12px; font-weight: 600; font-size: 13px; }
+  .pill.err { background: var(--err-bg); color: var(--err); } .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.muted { background: #eef1f4; color: var(--muted); font-weight: 400; }
+  .card-head { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 16px; font-size: 13px; }
+  .card-head b { color: var(--muted); font-weight: 400; display: block; font-size: 12px; }
+  .text { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; background: #fbfcfd; white-space: pre-wrap; }
+  .text .lbl { color: var(--muted); font-size: 12px; display: block; margin-bottom: 2px; }
+  mark { border-radius: 3px; padding: 1px 2px; color: inherit; }
+  mark.pain { background: var(--pain); } mark.oncology { background: var(--oncology); } mark.vaccine { background: var(--vaccine); }
+  mark.seizures { background: var(--seizures); } mark.vomiting { background: var(--vomiting); }
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; margin-top: 8px; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .legend i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  .bar { height: 6px; background: #e8ecf0; border-radius: 3px; width: 120px; display: inline-block; vertical-align: middle; margin-right: 6px; }
+  .bar i { display: block; height: 6px; border-radius: 3px; background: var(--accent); }
+  .viol { border-left: 4px solid; border-radius: 6px; padding: 8px 12px; margin-bottom: 8px; }
+  .viol.Error { border-color: var(--err); background: var(--err-bg); }
+  .viol.Warning { border-color: var(--warn); background: var(--warn-bg); }
+  .viol.Info { border-color: var(--info); background: var(--info-bg); }
+  .viol .t { font-weight: 600; }
+  .viol .id { color: var(--muted); font-size: 12px; margin-right: 6px; }
+  .tag { font-size: 11px; border-radius: 4px; padding: 0 6px; margin-left: 6px; background: #16324f; color: #fff; vertical-align: 1px; }
+  .ev { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .empty { color: var(--muted); }
+  .error-box { color: var(--err); margin-top: 8px; white-space: pre-wrap; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } textarea { height: 260px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="/" style="color:#fff;text-decoration:none">Контроль качества карт вызова СМП</a></h1>
+  <span>правила Кунгурской ССМП + ruBERT</span>
+  <div id="status">…</div>
+</header>
+<main>
+  <section class="panel">
+    <h2>Карта вызова</h2>
+    <select id="samples"><option value="">— пример карты —</option></select>
+    <div class="row">
+      <label class="file">Загрузить карту (XML АДИС или JSON)…<input type="file" id="file" accept=".xml,.json,.txt"></label>
+      <button class="primary" id="run">Проверить</button>
+    </div>
+    <textarea id="json" spellcheck="false" placeholder="Выберите пример, загрузите файл или вставьте JSON карты"></textarea>
+    <div class="error-box" id="err"></div>
+  </section>
+
+  <section class="panel" id="out">
+    <p class="empty">Выберите карту и нажмите «Проверить».</p>
+  </section>
+</main>
+
+<script>
+const FEATURES = { pain: "Боль", oncology: "Онкология", vaccine: "Прививки", seizures: "Судороги", vomiting: "Рвота" };
+const SEV = { Error: "Ошибка", Warning: "Предупреждение", Info: "Информация" };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const body = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(body?.error || body?.detail || `HTTP ${r.status}`);
+  return body;
+}
+
+async function init() {
+  try {
+    const h = await api("/api/health");
+    $("status").textContent = `правил: ${h.rules} · нейросеть: ${h.ai === "loaded" ? "загружена" : "недоступна"}`;
+  } catch { $("status").textContent = "сервис недоступен"; }
+  const list = await api("/api/samples").catch(() => []);
+  for (const s of list) $("samples").insertAdjacentHTML("beforeend", `<option value="${esc(s.file)}">${esc(s.title)}</option>`);
+  if (list.length) { $("samples").value = list[0].file; await loadSample(); }
+}
+
+async function loadSample() {
+  const f = $("samples").value;
+  if (!f) return;
+  const r = await fetch("/api/samples/" + f.split("/").map(encodeURIComponent).join("/"));
+  $("json").value = await r.text();
+  await run();
+}
+
+$("samples").onchange = loadSample;
+$("file").onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  $("samples").value = "";
+  e.target.value = "";
+  const text = await f.text();
+  if (text.trimStart().startsWith("<")) {
+    // XML АДИС переводит во внутреннюю карту сервис
+    const fd = new FormData(); fd.append("file", f);
+    try {
+      const res = await api("/api/cards/validate-file", { method: "POST", body: fd });
+      $("json").value = JSON.stringify(res.card, null, 2);
+      render(res.card, res.report);
+    } catch (err) { $("err").textContent = err.message; }
+    return;
+  }
+  $("json").value = text;
+  await run();
+};
+$("run").onclick = run;
+
+async function run() {
+  $("err").textContent = "";
+  let card;
+  try { card = JSON.parse($("json").value); } catch (e) { $("err").textContent = "JSON не разбирается: " + e.message; return; }
+  $("run").disabled = true;
+  try {
+    const rep = await api("/api/cards/validate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(card) });
+    render(card, rep);
+  } catch (e) { $("err").textContent = e.message; }
+  finally { $("run").disabled = false; }
+}
+
+function highlight(text, spans) {
+  // spans: [{start, length, code}] — непересекающиеся после сортировки; при наложении берётся первый
+  spans = spans.slice().sort((a, b) => a.start - b.start);
+  let out = "", pos = 0;
+  for (const s of spans) {
+    if (s.start < pos) continue;
+    out += esc(text.slice(pos, s.start));
+    out += `<mark class="${s.code}" title="${esc(FEATURES[s.code])}: ${(s.score * 100).toFixed(0)}%">${esc(text.substr(s.start, s.length))}</mark>`;
+    pos = s.start + s.length;
+  }
+  return out + esc(text.slice(pos));
+}
+
+function render(card, rep) {
+  const spans = { complaints: [], anamnesis: [], epidAnamnesis: [] };
+  for (const f of rep.aiFeatures || [])
+    for (const e of f.evidence) spans[e.field]?.push({ start: e.start, length: e.length, code: f.code, score: e.score });
+
+  const v = rep.violations || [];
+  const head = [
+    ["Номер карты", card.callNumber ? `№${card.callNumber} от ${card.callDate}` : card.id], ["Диагноз", [card.diagnosis?.main, card.diagnosis?.second].filter(Boolean).join(", ")],
+    ["Пациент", card.patient ? `${card.patient.age ?? "?"} лет, ${card.patient.sex === "F" ? "жен." : card.patient.sex === "M" ? "муж." : "—"}` : "—"],
+    ["Результат", [card.result?.code, card.result?.hospital].filter(Boolean).join(" · ") || "—"],
+    ["ВАШ", card.vash ?? "не заполнена"], ["Повод", card.reason?.text || "—"], ["Локальный статус", card.localStatus || "не заполнен"],
+  ];
+
+  $("out").innerHTML = `
+    <h2>Отчёт о проверке</h2>
+    <div class="summary">
+      ${rep.isValid ? '<span class="pill ok">Ошибок нет</span>' : `<span class="pill err">Ошибок: ${rep.errors}</span>`}
+      ${rep.warnings ? `<span class="pill warn">Предупреждений: ${rep.warnings}</span>` : ""}
+      <span class="pill muted">правил применено: ${rep.rulesChecked}</span>
+      <span class="pill muted">${rep.elapsedMs} мс${rep.aiAvailable ? `, из них нейросеть ${rep.aiElapsedMs} мс` : ""}</span>
+    </div>
+
+    <h3>Карта</h3>
+    <div class="card-head">${head.map(([k, x]) => `<div><b>${k}</b>${esc(x)}</div>`).join("")}</div>
+
+    <h3>Свободный текст и фрагменты, найденные нейросетью</h3>
+    <div class="text"><span class="lbl">Жалобы</span>${highlight(card.complaints || "", spans.complaints)}</div>
+    <div class="text" style="margin-top:8px"><span class="lbl">Анамнез</span>${highlight(card.anamnesis || "", spans.anamnesis)}</div>
+    ${card.epidAnamnesis ? `<div class="text" style="margin-top:8px"><span class="lbl">Эпиданамнез</span>${highlight(card.epidAnamnesis, spans.epidAnamnesis)}</div>` : ""}
+    <div class="legend">${Object.entries(FEATURES).map(([c, t]) => `<span><i style="background:var(--${c})"></i>${t}</span>`).join("")}</div>
+
+    <h3>Нарушения (${v.length})</h3>
+    ${v.length ? v.map(x => `
+      <div class="viol ${x.severity}">
+        <div><span class="id">${esc(x.ruleId)}</span><span class="t">${esc(x.title)}</span>
+          ${x.usesAi ? '<span class="tag">ИИ</span>' : ""} <span class="id" style="float:right">${SEV[x.severity]}</span></div>
+        <div>${esc(x.message)}</div>
+        ${x.evidence?.length ? `<div class="ev">Основание: ${x.evidence.map(e => `«${esc(e.text)}»`).join(", ")}</div>` : ""}
+      </div>`).join("") : '<p class="empty">Нарушений не найдено.</p>'}
+
+    <h3>Признаки в тексте</h3>
+    ${rep.aiAvailable ? `<table><tr><th>Признак</th><th>Вероятность</th><th>Фрагменты</th></tr>
+      ${(rep.aiFeatures || []).map(f => `<tr><td>${f.present ? "<b>" + esc(f.title) + "</b>" : esc(f.title)}</td>
+        <td><span class="bar"><i style="width:${(f.probability * 100).toFixed(0)}%"></i></span>${(f.probability * 100).toFixed(1)}%</td>
+        <td>${f.evidence.map(e => `<mark class="${f.code}">${esc(e.text)}</mark>`).join(" ") || "—"}</td></tr>`).join("")}</table>`
+      : '<p class="empty">Нейросеть не использовалась.</p>'}`;
+}
+
+init();
+</script>
+</body>
+</html>

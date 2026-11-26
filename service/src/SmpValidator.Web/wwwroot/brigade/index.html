@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>АРМ бригады СМП — карта вызова</title>
+<link rel="stylesheet" href="brigade.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">АРМ бригады СМП</a>
+  <span class="sub">имитация · карты проверяются при заполнении</span>
+  <span class="sp"></span>
+  <span id="aiStatus" class="muted"></span>
+</header>
+
+<div class="layout">
+  <aside class="list">
+    <div class="list-head">
+      <b>Вызовы</b>
+      <label class="btn small">Загрузить карту<input type="file" id="upload" accept=".xml,.json,.txt" multiple hidden></label>
+    </div>
+    <div id="cards"></div>
+  </aside>
+
+  <main id="main">
+    <div class="placeholder">Выберите вызов слева.</div>
+  </main>
+
+  <aside class="check" id="check"></aside>
+</div>
+
+<div id="toast"></div>
+<script src="brigade.js"></script>
+</body>
+</html>

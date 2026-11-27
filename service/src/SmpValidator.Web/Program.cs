@@ -206,4 +206,116 @@ app.MapGet("/api/store/cards/{id}/file", (string id, bool? original) =>
 
 app.MapDelete("/api/store/cards/{id}", (string id) => store.Delete(id) ? Results.NoContent() : Results.NotFound());
 
+// ======================================================= разметка
+
+// Всё для экрана разметки: тексты карты, сохранённая разметка и подсказка нейросети
+app.MapGet("/api/markup/{id}", (string id) =>
+{
+    var meta = store.ReadMeta(id);
+    var card = meta is null ? null : store.GetCard(meta.Id);
+    if (card is null) return Results.NotFound();
+    List<AiFeature>? suggestion = null;
+    if (analyzer.Loaded)
+        try
+        {
+            suggestion = analyzer.Analyze(CardPath.AsString(card["complaints"]) ?? "", CardPath.AsString(card["anamnesis"]) ?? "",
+                CardPath.AsString(card["epidAnamnesis"])).Features.Values.ToList();
+        }
+        catch { /* без подсказки */ }
+    var label = store.GetLabel(meta!.Id);
+    return Results.Ok(new
+    {
+        id = meta.Id,
+        context = new
+        {
+            age = CardPath.AsNumber(card["patient"]?["age"]),
+            sex = CardPath.AsString(card["patient"]?["sex"]),
+            diagnosis = CardPath.AsString(card["diagnosis"]?["main"]),
+            diagnosisText = CardPath.AsString(card["diagnosis"]?["mainText"]),
+            reason = CardPath.AsString(card["reason"]?["text"]),
+        },
+        texts = new
+        {
+            complaints = CardPath.AsString(card["complaints"]) ?? "",
+            anamnesis = CardPath.AsString(card["anamnesis"]) ?? "",
+            epidAnamnesis = CardPath.AsString(card["epidAnamnesis"]) ?? "",
+        },
+        labels = OnnxMedicalTextAnalyzer.Labels.Select(l => new { code = l.Code, title = l.Title }),
+        label,
+        labelState = LabelState(label, card),
+        suggestion,
+    });
+});
+
+app.MapPut("/api/markup/{id}", (string id, LabelRecord label) =>
+{
+    var card = store.GetCard(id);
+    if (card is null) return Results.NotFound();
+    var codes = OnnxMedicalTextAnalyzer.Labels.Select(l => l.Code).ToHashSet();
+    var clean = new LabelRecord
+    {
+        Labels = codes.ToDictionary(c => c, c => label.Labels.TryGetValue(c, out var v) ? v : null),
+        Comment = string.IsNullOrWhiteSpace(label.Comment) ? null : label.Comment.Trim(),
+        Skipped = label.Skipped,
+        LabeledAt = DateTime.Now,
+        TextHash = CardStore.TextHash(card),
+    };
+    foreach (var s in label.Spans)
+    {
+        var text = CardPath.AsString(card[s.Field]) ?? "";
+        if (!codes.Contains(s.Label) || s.Start < 0 || s.Length <= 0 || s.Start + s.Length > text.Length) continue;
+        clean.Spans.Add(s with { Text = text.Substring(s.Start, s.Length) });
+        clean.Labels[s.Label] = true;   // отмеченный фрагмент означает, что признак есть
+    }
+    if (!clean.Skipped && clean.Labels.Values.Any(v => v is null))
+        return Bad("Ответьте на все вопросы (да или нет) или пропустите карту");
+    store.SaveLabel(id, clean);
+    return Results.Ok(new { label = clean, labelState = LabelState(clean, card) });
+});
+
+app.MapGet("/api/dataset/stats", () =>
+{
+    int total = 0, done = 0, skipped = 0, stale = 0;
+    var positives = OnnxMedicalTextAnalyzer.Labels.ToDictionary(l => l.Code, _ => 0);
+    foreach (var m in store.List())
+    {
+        total++;
+        var card = store.GetCard(m.Id);
+        var label = store.GetLabel(m.Id);
+        switch (LabelState(label, card!))
+        {
+            case "done":
+                done++;
+                foreach (var (k, v) in label!.Labels) if (v == true) positives[k]++;
+                break;
+            case "skipped": skipped++; break;
+            case "stale": stale++; break;
+        }
+    }
+    return new { total, done, skipped, stale, todo = total - done - skipped - stale, positives };
+});
+
+// Размеченный датасет в формате обучения (ml/train.py): text, labels, spans [начало, конец, признак]
+app.MapGet("/api/dataset/export", () =>
+{
+    var sb = new StringBuilder();
+    foreach (var m in store.List().OrderBy(m => m.Id, StringComparer.Ordinal))
+    {
+        var card = store.GetCard(m.Id)!;
+        var label = store.GetLabel(m.Id);
+        if (LabelState(label, card) != "done") continue;
+        var mt = new ModelText(CardPath.AsString(card["complaints"]) ?? "", CardPath.AsString(card["anamnesis"]) ?? "",
+                               CardPath.AsString(card["epidAnamnesis"]));
+        var spans = new JsonArray();
+        foreach (var s in label!.Spans.OrderBy(s => mt.Offset(s.Field, s.Start)))
+            if (mt.Offset(s.Field, s.Start) is int st) spans.Add(new JsonArray(st, st + s.Length, s.Label));
+        var labels = new JsonObject();
+        foreach (var (code, _) in OnnxMedicalTextAnalyzer.Labels) labels[code] = label.Labels.GetValueOrDefault(code) == true ? 1 : 0;
+        var row = new JsonObject { ["id"] = m.Id, ["text"] = mt.Text, ["labels"] = labels, ["spans"] = spans, ["source"] = "markup" };
+        sb.Append(row.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })).Append('\n');
+    }
+    return Results.File(Encoding.UTF8.GetBytes(sb.ToString()), "application/x-ndjson; charset=utf-8",
+        $"dataset_{DateTime.Now:yyyyMMdd_HHmm}.jsonl");
+});
+
 app.Run();

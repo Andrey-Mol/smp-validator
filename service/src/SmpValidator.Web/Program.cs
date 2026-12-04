@@ -318,4 +318,31 @@ app.MapGet("/api/dataset/export", () =>
         $"dataset_{DateTime.Now:yyyyMMdd_HHmm}.jsonl");
 });
 
+// ======================================================= модель
+
+app.MapGet("/api/model", () => new { status = analyzer.Status, loadedAt = analyzer.LoadedAt, info = analyzer.Info });
+
+// Перезагрузка модели после переобучения (файлы уже положены в папку модели)
+app.MapPost("/api/admin/reload-model", (HttpRequest req) =>
+{
+    if (!AdminOk(req)) return Results.StatusCode(403);
+    bool ok = analyzer.Reload();
+    reports.Clear();
+    return ok ? Results.Ok(new { status = analyzer.Status, info = analyzer.Info })
+              : Results.Problem(analyzer.Status, statusCode: 500);
+});
+
+app.MapGet("/api/health", () => new { status = "ok", ai = analyzer.Status, rules = ruleSet.Rules.Count, cards = store.List().Count() });
+
 app.Run();
+
+/// <summary>Состояние разметки карты: none, done, skipped, stale (текст карты изменился после разметки).</summary>
+static string LabelState(LabelRecord? label, JsonObject card) =>
+    label is null ? "none"
+    : label.TextHash != CardStore.TextHash(card) ? "stale"
+    : label.Skipped ? "skipped"
+    : "done";
+
+record TextRequest(string? Complaints, string? Anamnesis, string? EpidAnamnesis);
+
+public partial class Program;

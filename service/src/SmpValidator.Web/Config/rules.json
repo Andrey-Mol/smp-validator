@@ -1,0 +1,1003 @@
+{
+  "name": "Кунгурская ССМП — критерии контроля качества карт вызова",
+  "inconclusiveResults": [
+    "01",
+    "02",
+    "03",
+    "04",
+    "05",
+    "06",
+    "07",
+    "08",
+    "09"
+  ],
+  "rules": [
+    {
+      "id": "R-01",
+      "title": "ВАШ при болевом синдроме",
+      "source": "Кунгурская ССМП, п. 1",
+      "severity": "Warning",
+      "message": "В тексте карты описана боль, но не заполнена шкала боли ВАШ.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "ai.pain",
+          "op": "IsTrue",
+          "values": []
+        }
+      ],
+      "unless": [
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "28"
+          ]
+        }
+      ],
+      "check": {
+        "type": "Required",
+        "paths": [
+          "vash"
+        ]
+      }
+    },
+    {
+      "id": "R-02",
+      "title": "ВАШ у онкологического пациента (по диагнозу)",
+      "source": "Кунгурская ССМП, п. 1",
+      "severity": "Error",
+      "message": "Диагноз из рубрики C (ЗНО), но не заполнена шкала боли ВАШ.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "StartsWith",
+          "values": [
+            "C"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "28"
+          ]
+        }
+      ],
+      "check": {
+        "type": "Required",
+        "paths": [
+          "vash"
+        ]
+      }
+    },
+    {
+      "id": "R-03",
+      "title": "ВАШ у онкологического пациента (по анамнезу)",
+      "source": "Кунгурская ССМП, п. 1",
+      "severity": "Warning",
+      "message": "В анамнезе указано онкологическое заболевание, но не заполнена шкала боли ВАШ.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "ai.oncology",
+          "op": "IsTrue",
+          "values": []
+        }
+      ],
+      "unless": [
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "28"
+          ]
+        },
+        {
+          "path": "diagnosis.main",
+          "op": "StartsWith",
+          "values": [
+            "C"
+          ]
+        }
+      ],
+      "check": {
+        "type": "Required",
+        "paths": [
+          "vash"
+        ]
+      }
+    },
+    {
+      "id": "R-04",
+      "title": "Описание и локализация боли",
+      "source": "Кунгурская ССМП, п. 2",
+      "severity": "Warning",
+      "message": "В тексте описана боль, но не указаны её локализация и описание (поле «Локализация боли» или локальный статус).",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "ai.pain",
+          "op": "IsTrue",
+          "values": []
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "RequiredAny",
+        "paths": [
+          "painLocalization",
+          "localStatus"
+        ]
+      }
+    },
+    {
+      "id": "R-05",
+      "title": "Иррадиация боли при ОКС",
+      "source": "Кунгурская ССМП, п. 2",
+      "severity": "Warning",
+      "message": "При ОКС должна быть указана иррадиация боли либо её отсутствие (поле «Иррадиация боли» или локальный статус).",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I20.0-I22.8"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I20.1",
+            "I20.8",
+            "I20.9"
+          ]
+        },
+        {
+          "path": "painIrradiation",
+          "op": "Exists",
+          "values": []
+        }
+      ],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "localStatus"
+        ],
+        "values": [
+          "иррадиац"
+        ]
+      }
+    },
+    {
+      "id": "R-06",
+      "title": "Кеторол при гипертонической болезни",
+      "source": "Кунгурская ССМП, п. 3",
+      "severity": "Error",
+      "message": "При диагнозах I10 и I11 кеторол не назначается.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I10",
+            "I11"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "NotContains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "кеторол"
+        ]
+      }
+    },
+    {
+      "id": "R-07",
+      "title": "Анальгетики при ОРВИ",
+      "source": "Кунгурская ССМП, п. 4",
+      "severity": "Error",
+      "message": "При диагнозах J00–J21.9 не назначаются баралгин, спазган, анальгин, спазмалгон (допустимо при судорогах или рвоте).",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "J00-J21.9"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "ai.seizures",
+          "op": "IsTrue",
+          "values": []
+        },
+        {
+          "path": "ai.vomiting",
+          "op": "IsTrue",
+          "values": []
+        }
+      ],
+      "check": {
+        "type": "NotContains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "баралгин",
+          "спазган",
+          "анальгин",
+          "спазмалгон"
+        ]
+      }
+    },
+    {
+      "id": "R-08",
+      "title": "Прививочный анамнез у детей",
+      "source": "Кунгурская ССМП, п. 5",
+      "severity": "Warning",
+      "message": "Пациенту меньше 18 лет, но в анамнезе и эпиданамнезе нет сведений о прививках.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "patient.age",
+          "op": "LessThan",
+          "values": [
+            "18"
+          ]
+        },
+        {
+          "path": "ai.vaccine",
+          "op": "IsFalse",
+          "values": []
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "Fail",
+        "paths": [
+          "anamnesis",
+          "epidAnamnesis"
+        ]
+      }
+    },
+    {
+      "id": "R-09",
+      "title": "Фортелизин только при I21.2",
+      "source": "Кунгурская ССМП, п. 6",
+      "severity": "Error",
+      "message": "Фортелизин применён, но основной диагноз не I21.2.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "manipulations[].name",
+          "op": "Contains",
+          "values": [
+            "фортелизин"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "InMkbRange",
+        "paths": [
+          "diagnosis.main"
+        ],
+        "values": [
+          "I21.2"
+        ]
+      }
+    },
+    {
+      "id": "R-10",
+      "title": "Время и количество манипуляций",
+      "source": "Кунгурская ССМП, п. 7",
+      "severity": "Error",
+      "message": "У каждого медикамента и манипуляции должно быть время, а количество не равно 0 (расходные материалы не проверяются).",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "manipulations[]",
+          "op": "Exists",
+          "values": []
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "EachItemFilled",
+        "paths": [
+          "manipulations[]"
+        ],
+        "itemKinds": [
+          "medication",
+          "procedure"
+        ],
+        "fields": [
+          "time",
+          "quantity"
+        ]
+      }
+    },
+    {
+      "id": "R-11",
+      "title": "Шкала LAMS при ОНМК",
+      "source": "Кунгурская ССМП, п. 9",
+      "severity": "Error",
+      "message": "При ОНМК (I60–I64) должна быть заполнена шкала LAMS.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I60-I64"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "Required",
+        "paths": [
+          "lams"
+        ]
+      }
+    },
+    {
+      "id": "R-12",
+      "title": "Медорганизация при госпитализации",
+      "source": "Кунгурская ССМП, п. 10",
+      "severity": "Error",
+      "message": "При результате 11–14 должно быть указано название стационара или поликлиники.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "11",
+            "12",
+            "13",
+            "14"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "Required",
+        "paths": [
+          "result.hospital"
+        ]
+      }
+    },
+    {
+      "id": "R-13",
+      "title": "Диагноз F43 не используется",
+      "source": "Кунгурская ССМП, п. 11",
+      "severity": "Error",
+      "message": "Вместо F43 следует указывать R45.7.",
+      "whenLogic": "All",
+      "when": [],
+      "unless": [],
+      "check": {
+        "type": "NotStartsWith",
+        "paths": [
+          "diagnosis.main"
+        ],
+        "values": [
+          "F43"
+        ]
+      }
+    },
+    {
+      "id": "R-14",
+      "title": "Литера W не может быть основным диагнозом",
+      "source": "Кунгурская ССМП, п. 12",
+      "severity": "Error",
+      "message": "Коды с литерой W — уточняющие, их указывают вторым диагнозом.",
+      "whenLogic": "All",
+      "when": [],
+      "unless": [],
+      "check": {
+        "type": "NotStartsWith",
+        "paths": [
+          "diagnosis.main"
+        ],
+        "values": [
+          "W"
+        ]
+      }
+    },
+    {
+      "id": "R-15",
+      "title": "Результат при констатации смерти",
+      "source": "Кунгурская ССМП, п. 13",
+      "severity": "Error",
+      "message": "При диагнозе смерти результат может быть только 19, 28 или 29.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "R95-R99",
+            "I46.1",
+            "I46.9"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "InSet",
+        "paths": [
+          "result.code"
+        ],
+        "values": [
+          "19",
+          "28",
+          "29"
+        ]
+      }
+    },
+    {
+      "id": "R-16",
+      "title": "Литера O у небеременных",
+      "source": "Кунгурская ССМП, п. 14",
+      "severity": "Error",
+      "message": "Пациентка не беременна — диагноз с литерой O недопустим.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "patient.pregnant",
+          "op": "IsFalse",
+          "values": []
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "NotStartsWith",
+        "paths": [
+          "diagnosis.main"
+        ],
+        "values": [
+          "O"
+        ]
+      }
+    },
+    {
+      "id": "R-17",
+      "title": "Хронология вызова",
+      "source": "Кунгурская ССМП, п. 15",
+      "severity": "Warning",
+      "message": "Нарушена последовательность времён вызова.",
+      "whenLogic": "All",
+      "when": [],
+      "unless": [],
+      "check": {
+        "type": "TimeOrder",
+        "paths": [
+          "times.accepted",
+          "times.transferred",
+          "times.departure",
+          "times.arrival",
+          "times.transportStart",
+          "times.hospitalArrival",
+          "times.completed",
+          "times.returned"
+        ]
+      }
+    },
+    {
+      "id": "R-18",
+      "title": "Обязательные времена вызова",
+      "source": "Кунгурская ССМП, п. 15",
+      "severity": "Error",
+      "message": "Не заполнены обязательные времена: принятие, передача бригаде, выезд, прибытие, завершение.",
+      "whenLogic": "All",
+      "when": [],
+      "unless": [],
+      "check": {
+        "type": "Required",
+        "paths": [
+          "times.accepted",
+          "times.transferred",
+          "times.departure",
+          "times.arrival",
+          "times.completed"
+        ]
+      }
+    },
+    {
+      "id": "R-19",
+      "title": "Кислород при инфаркте и SpO₂ > 90 %",
+      "source": "Кунгурская ССМП, п. 16",
+      "severity": "Error",
+      "message": "При инфаркте миокарда и сатурации выше 90 % кислородотерапия не показана.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I21"
+          ]
+        },
+        {
+          "path": "vitals.saturation",
+          "op": "GreaterThan",
+          "values": [
+            "90"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "NotContains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "кислород",
+          "оксигенотерап"
+        ]
+      }
+    },
+    {
+      "id": "R-20",
+      "title": "Повторная ЭКГ при инфаркте",
+      "source": "Кунгурская ССМП, п. 17",
+      "severity": "Error",
+      "message": "При инфаркте миокарда должна быть повторная ЭКГ.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I21"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "14",
+            "19",
+            "28",
+            "29"
+          ]
+        }
+      ],
+      "check": {
+        "type": "ItemCountAtLeast",
+        "paths": [
+          "ecg[]"
+        ],
+        "number": 2
+      }
+    },
+    {
+      "id": "R-21",
+      "title": "Обязательные поля ЭКГ",
+      "source": "Кунгурская ССМП, п. 17.1",
+      "severity": "Error",
+      "message": "У ЭКГ должны быть заполнены время, ритм, ось и ЧСС.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "ecg[]",
+          "op": "Exists",
+          "values": []
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "EachItemFilled",
+        "paths": [
+          "ecg[]"
+        ],
+        "fields": [
+          "time",
+          "rhythm",
+          "axis",
+          "hr"
+        ]
+      }
+    },
+    {
+      "id": "R-22",
+      "title": "Аспирин 250 мг при инфаркте",
+      "source": "Кунгурская ССМП, п. 18",
+      "severity": "Error",
+      "message": "При инфаркте миокарда должен быть назначен аспирин в суммарной дозе 250 мг.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I21"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "ItemDoseEquals",
+        "paths": [
+          "manipulations[]"
+        ],
+        "values": [
+          "аспирин",
+          "ацетилсалицил"
+        ],
+        "fields": [
+          "dose"
+        ],
+        "number": 250
+      }
+    },
+    {
+      "id": "R-23",
+      "title": "Гепарин 4000 ЕД при инфаркте",
+      "source": "Кунгурская ССМП, п. 19",
+      "severity": "Error",
+      "message": "При инфаркте миокарда должен быть назначен гепарин в дозе 4000 ЕД.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I21"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "ItemDoseEquals",
+        "paths": [
+          "manipulations[]"
+        ],
+        "values": [
+          "гепарин"
+        ],
+        "fields": [
+          "dose"
+        ],
+        "number": 4000
+      }
+    },
+    {
+      "id": "R-24",
+      "title": "Морфин при низком давлении",
+      "source": "Кунгурская ССМП, п. 20",
+      "severity": "Error",
+      "message": "При систолическом АД ниже 110 мм рт. ст. морфин не назначается.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "vitals.systolicBp",
+          "op": "LessThan",
+          "values": [
+            "110"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "NotContains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "морфин"
+        ]
+      }
+    },
+    {
+      "id": "R-25",
+      "title": "Воротник Шанца при ЧМТ",
+      "source": "Кунгурская ССМП, п. 21",
+      "severity": "Error",
+      "message": "При травме головы и госпитализации нужен воротник Шанца.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "S02.0",
+            "S02.1",
+            "S02.7-S02.9",
+            "S06.0-S09.9"
+          ]
+        },
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "11",
+            "13"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "diagnosis.second",
+          "op": "InMkbRange",
+          "values": [
+            "S42.0"
+          ]
+        }
+      ],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "воротник",
+          "шанц"
+        ]
+      }
+    },
+    {
+      "id": "R-26",
+      "title": "Шинирование при переломах",
+      "source": "Кунгурская ССМП, п. 22",
+      "severity": "Error",
+      "message": "При переломе конечности нужно наложение шины (шинирование).",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "S42-S43.0",
+            "S52-S53.1",
+            "S62-S63.7",
+            "S72-S74.9",
+            "S82-S84.8",
+            "S92-S93"
+          ]
+        },
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "11",
+            "13",
+            "22"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "шин"
+        ]
+      }
+    },
+    {
+      "id": "R-27",
+      "title": "Транспортировка на щите",
+      "source": "Кунгурская ССМП, п. 23",
+      "severity": "Error",
+      "message": "При травме позвоночника и таза нужна транспортировка на щите.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "T09.3",
+            "S12-S14.1",
+            "S22.0",
+            "S22.9",
+            "S32"
+          ]
+        },
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "11",
+            "13"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "щит"
+        ]
+      }
+    },
+    {
+      "id": "R-28",
+      "title": "Повторная ЭКГ при антиаритмиках",
+      "source": "Кунгурская ССМП, п. 24",
+      "severity": "Error",
+      "message": "После введения антиаритмического препарата нужна повторная ЭКГ.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "manipulations[].name",
+          "op": "Contains",
+          "values": [
+            "метопролол",
+            "амиодарон",
+            "кордарон",
+            "анаприлин",
+            "беталок",
+            "новокаинамид",
+            "изоптин",
+            "верапамил"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "manipulations[].name",
+          "op": "Contains",
+          "values": [
+            "отказ от экг"
+          ]
+        }
+      ],
+      "check": {
+        "type": "ItemCountAtLeast",
+        "paths": [
+          "ecg[]"
+        ],
+        "number": 2
+      }
+    },
+    {
+      "id": "R-29",
+      "title": "Стационар с «+» при результате 11",
+      "source": "Кунгурская ССМП, п. 25",
+      "severity": "Warning",
+      "message": "При результате 11 название стационара должно быть отмечено «+».",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "result.code",
+          "op": "Equals",
+          "values": [
+            "11"
+          ]
+        }
+      ],
+      "unless": [],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "result.hospital"
+        ],
+        "values": [
+          "+"
+        ]
+      }
+    },
+    {
+      "id": "R-30",
+      "title": "Мониторирование в автомобиле",
+      "source": "Кунгурская ССМП, п. 26",
+      "severity": "Warning",
+      "message": "При ОКС и ОНМК в автомобиле должно проводиться мониторирование.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I21-I22.9",
+            "I64"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "result.code",
+          "op": "In",
+          "values": [
+            "14",
+            "19",
+            "28",
+            "29"
+          ]
+        }
+      ],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "монитор"
+        ]
+      }
+    },
+    {
+      "id": "R-31",
+      "title": "Глюкоза 5 % с амиодароном",
+      "source": "Кунгурская ССМП, п. 28",
+      "severity": "Warning",
+      "message": "Амиодарон (кордарон) вводится на 5 % глюкозе при сахаре крови ниже 20 ммоль/л.",
+      "whenLogic": "All",
+      "when": [
+        {
+          "path": "manipulations[].name",
+          "op": "Contains",
+          "values": [
+            "амиодарон",
+            "кордарон"
+          ]
+        },
+        {
+          "path": "vitals.glucose",
+          "op": "LessThan",
+          "values": [
+            "20"
+          ]
+        }
+      ],
+      "unless": [
+        {
+          "path": "diagnosis.main",
+          "op": "InMkbRange",
+          "values": [
+            "I00-I09"
+          ]
+        },
+        {
+          "path": "diagnosis.second",
+          "op": "InMkbRange",
+          "values": [
+            "I00-I09"
+          ]
+        },
+        {
+          "path": "manipulations[].name",
+          "op": "Contains",
+          "values": [
+            "реанимац"
+          ]
+        }
+      ],
+      "check": {
+        "type": "Contains",
+        "paths": [
+          "manipulations[].name"
+        ],
+        "values": [
+          "глюкоз"
+        ]
+      }
+    }
+  ]
+}

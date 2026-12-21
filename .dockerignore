@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/*.onnx
+**/*.onnx.part*
+**/*.onnx.data
+service/src/SmpValidator.Web/wwwroot/markup/
+service/src/SmpValidator.Web/AiModel/
+service/tests/
+ml/
+data*/
+deploy/model*/
+docs/
+*.png

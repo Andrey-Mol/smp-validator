@@ -12,6 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Content Update="DemoCards/**/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Config\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Samples\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="AiModel\**\*" CopyToOutputDirectory="PreserveNewest" />

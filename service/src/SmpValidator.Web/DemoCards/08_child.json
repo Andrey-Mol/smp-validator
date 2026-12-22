@@ -1,0 +1,27 @@
+{
+  "id": "DEMO-08",
+  "title": "08 · Нет сведений о прививках (синтетическая карта)",
+  "synthetic": true,
+  "patient": {
+    "age": 9,
+    "sex": "M"
+  },
+  "complaints": "Насморк, сухой кашель.",
+  "anamnesis": "Со слов отца, болеет второй день.",
+  "diagnosis": {
+    "main": "J06.9",
+    "mainText": "ОРВИ"
+  },
+  "result": {
+    "code": "19"
+  },
+  "times": {
+    "accepted": "2026-03-08T10:00:00",
+    "transferred": "2026-03-08T10:02:00",
+    "departure": "2026-03-08T10:04:00",
+    "arrival": "2026-03-08T10:15:00",
+    "completed": "2026-03-08T10:40:00",
+    "returned": "2026-03-08T10:55:00"
+  },
+  "manipulations": []
+}

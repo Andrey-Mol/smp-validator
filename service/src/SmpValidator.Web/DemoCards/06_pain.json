@@ -1,0 +1,28 @@
+{
+  "id": "DEMO-06",
+  "title": "06 · Боль без оценки по ВАШ (синтетическая карта)",
+  "synthetic": true,
+  "patient": {
+    "age": 41,
+    "sex": "F"
+  },
+  "complaints": "Сильная боль в животе.",
+  "anamnesis": "Боль появилась около часа назад.",
+  "diagnosis": {
+    "main": "R10.4",
+    "mainText": "Боль в животе"
+  },
+  "result": {
+    "code": "19"
+  },
+  "times": {
+    "accepted": "2026-03-06T10:00:00",
+    "transferred": "2026-03-06T10:02:00",
+    "departure": "2026-03-06T10:04:00",
+    "arrival": "2026-03-06T10:15:00",
+    "completed": "2026-03-06T10:40:00",
+    "returned": "2026-03-06T10:55:00"
+  },
+  "manipulations": [],
+  "painLocalization": "Живот"
+}

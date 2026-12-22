@@ -1,0 +1,30 @@
+{
+  "id": "DEMO-05",
+  "title": "05 · Не указана принимающая организация (синтетическая карта)",
+  "synthetic": true,
+  "patient": {
+    "age": 62,
+    "sex": "F"
+  },
+  "complaints": "Кашель, слабость, озноб.",
+  "anamnesis": "Симптомы сохраняются три дня.",
+  "diagnosis": {
+    "main": "J06.9",
+    "mainText": "ОРВИ"
+  },
+  "result": {
+    "code": "12",
+    "hospital": ""
+  },
+  "times": {
+    "accepted": "2026-03-05T10:00:00",
+    "transferred": "2026-03-05T10:02:00",
+    "departure": "2026-03-05T10:04:00",
+    "arrival": "2026-03-05T10:15:00",
+    "completed": "2026-03-05T10:40:00",
+    "returned": "2026-03-05T10:55:00",
+    "transportStart": "2026-03-05T10:26:00",
+    "hospitalArrival": "2026-03-05T10:37:00"
+  },
+  "manipulations": []
+}

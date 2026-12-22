@@ -45,7 +45,7 @@ public class LabelRecord
 /// cards/{id}.xml|json — текущая карта, cards/{id}.orig.* — карта в том виде, как её загрузили,
 /// cards/{id}.meta.json — сведения о карте, labels/{id}.json — разметка.
 /// </summary>
-public class CardStore
+public class CardStore : ICards
 {
     private readonly string _cards, _labels;
     private readonly object _lock = new();

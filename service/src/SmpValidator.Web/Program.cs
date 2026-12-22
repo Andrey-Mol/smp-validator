@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -22,6 +21,25 @@ string? adminKey = builder.Configuration["Admin:Key"];
 var aiOptions = builder.Configuration.GetSection("Ai").Get<AiOptions>() ?? new AiOptions();
 aiOptions.ModelDirectory = Rooted(aiOptions.ModelDirectory);
 
+bool isDemo = builder.Configuration.GetValue<bool>("Demo:Enabled");
+using var demo = isDemo ? new DemoMode(Rooted("DemoCards"), builder.Configuration.GetValue("Demo:IdleMinutes", 30)) : null;
+if (isDemo)
+{
+    aiOptions.IntraOpThreads = 1;
+    builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
+    {
+        options.MemoryBufferThreshold = DemoInput.RequestLimit;
+        options.MultipartBodyLengthLimit = DemoInput.RequestLimit;
+        options.ValueCountLimit = 8;
+    });
+    builder.WebHost.ConfigureKestrel(k =>
+    {
+        k.Limits.MaxRequestBodySize = 16384;
+        k.Limits.MaxConcurrentConnections = 32;
+        k.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(10);
+    });
+}
+
 var ruleSet = CardValidator.LoadRules(rulesPath);
 var engine = new RulesEngine(ruleSet);
 // Нейросеть необязательна: без модели сервис работает только на формальных правилах.
@@ -29,35 +47,82 @@ var analyzer = new AnalyzerHolder(aiOptions);
 analyzer.Reload();
 var validator = new CardValidator(engine, analyzer);
 
-var store = new CardStore(dataDir);
+var disk = isDemo ? null : new CardStore(dataDir);
 // При первом запуске кладём в хранилище демонстрационные карты (XML АДИС из Samples/adis)
-if (store.IsEmpty && builder.Configuration.GetValue("Data:SeedSamples", true) && Directory.Exists(Path.Combine(samplesDir, "adis")))
+if (disk is { IsEmpty: true } && builder.Configuration.GetValue("Data:SeedSamples", true) && Directory.Exists(Path.Combine(samplesDir, "adis")))
     foreach (var f in Directory.GetFiles(Path.Combine(samplesDir, "adis"), "*.xml").OrderBy(f => f, StringComparer.Ordinal))
-        store.Upload(Path.GetFileName(f), File.ReadAllBytes(f));
+        disk!.Upload(Path.GetFileName(f), File.ReadAllBytes(f));
 
-var reports = new ConcurrentDictionary<string, (DateTime Updated, ValidationReport Report)>();
-ValidationReport ReportFor(CardMeta m)
+var normal = disk == null ? null : new CardSession(disk);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<CardSession>(services => normal ??
+    (CardSession)services.GetRequiredService<IHttpContextAccessor>().HttpContext!.Items[typeof(CardSession)]!);
+// Only unchanged synthetic examples may share an inference result across visitors.
+var exampleReports = new Dictionary<string, ValidationReport>();
+ValidationReport ReportFor(CardSession session, CardMeta m)
 {
-    if (reports.TryGetValue(m.Id, out var r) && r.Updated == m.UpdatedAt) return r.Report;
-    var rep = validator.Validate(store.GetCard(m.Id)!);
-    reports[m.Id] = (m.UpdatedAt, rep);
+    if (isDemo && m.Edits == 0 && m.Id.StartsWith("DEMO-", StringComparison.Ordinal))
+    {
+        if (!exampleReports.TryGetValue(m.Id, out var original))
+            exampleReports[m.Id] = original = validator.Validate(session.Cards.GetCard(m.Id)!);
+        return original;
+    }
+    if (session.Reports.TryGetValue(m.Id, out var r) && r.Updated == m.UpdatedAt) return r.Report;
+    var rep = validator.Validate(session.Cards.GetCard(m.Id)!);
+    session.Reports[m.Id] = (m.UpdatedAt, rep);
     return rep;
 }
 
 var app = builder.Build();
 app.Logger.LogInformation("Правил: {Count}. Нейросеть: {Status}. Данные: {Dir}", ruleSet.Rules.Count, analyzer.Status, dataDir);
+app.UseRouting();
+if (demo != null) app.Use(demo.Invoke);
+app.MapGet("/mode.js", (HttpResponse response) =>
+{
+    response.Headers.CacheControl = "no-store";
+    var flag = isDemo ? "true" : "false";
+    var hidden = isDemo ? "local-only" : "demo-only";
+    return Results.Text($$"""
+        window.smpDemo = {{flag}};
+        const modeStyle = document.createElement('style');
+        modeStyle.textContent = '.{{hidden}} { display: none !important; }';
+        document.head.append(modeStyle);
+        window.resetDemo = async () => {
+            if (!window.smpDemo || !confirm("Восстановить 10 примеров? Все загрузки, правки и разметка этой сессии будут удалены во всех вкладках.")) return;
+            try {
+                const response = await fetch('/api/demo/reset', { method: 'POST' });
+                if (!response.ok) throw new Error();
+                window.dispatchEvent(new Event('demo-reset'));
+                try { localStorage.setItem('smp-reset', String(Date.now())); } catch { /* storage disabled */ }
+            } catch {
+                alert('Не удалось сбросить сессию. Попробуйте ещё раз.');
+                return;
+            }
+            location.replace(location.pathname);
+        };
+        if (window.smpDemo) window.addEventListener('storage', e => {
+            if (e.key === 'smp-reset') {
+                window.dispatchEvent(new Event('demo-reset'));
+                location.replace(location.pathname);
+            }
+        });
+        """, "application/javascript");
+});
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-bool AdminOk(HttpRequest r) => string.IsNullOrEmpty(adminKey) || r.Headers["X-Admin-Key"] == adminKey;
+bool AdminOk(HttpRequest r) => !string.IsNullOrWhiteSpace(adminKey) && r.Headers["X-Admin-Key"] == adminKey;
 static IResult Bad(string error) => Results.BadRequest(new { error });
-static async Task<JsonObject?> ReadCard(HttpRequest req)
+async Task<JsonObject?> ReadCard(HttpRequest req)
 {
     try
     {
-        return await JsonNode.ParseAsync(req.Body, documentOptions: new() { CommentHandling = JsonCommentHandling.Skip }) as JsonObject;
+        var card = await JsonNode.ParseAsync(req.Body, documentOptions: new()
+            { CommentHandling = JsonCommentHandling.Skip, MaxDepth = isDemo ? 10 : 64 }, cancellationToken: req.HttpContext.RequestAborted) as JsonObject;
+        if (isDemo && card != null && !DemoInput.Valid(card)) return null;
+        return card;
     }
-    catch (JsonException) { return null; }
+    catch (Exception ex) when (ex is JsonException or ArgumentException) { return null; }
 }
 
 // ======================================================= проверка карты
@@ -68,19 +133,25 @@ app.MapPost("/api/cards/validate", async (HttpRequest req) =>
 // Проверка карты из файла: XML АДИС или JSON
 app.MapPost("/api/cards/validate-file", async (IFormFile file) =>
 {
+    if (isDemo && file.Length > DemoInput.FileLimit) return Bad("Файл больше 64 КиБ");
     if (file.Length == 0) return Bad("Файл пуст");
     if (file.Length > 2_000_000) return Bad("Файл больше 2 МБ");
     using var ms = new MemoryStream();
     await file.CopyToAsync(ms);
     try
     {
+        if (isDemo)
+        {
+            var parsed = DemoInput.Parse(file.FileName, ms.ToArray());
+            return Results.Ok(new { card = parsed.Card, report = validator.Validate(parsed.Card) });
+        }
         var text = AdisCard.DecodeFile(ms.ToArray());
         JsonObject card = AdisCard.LooksLikeAdis(text)
             ? AdisCard.ToCard(AdisCard.Parse(text))
             : JsonNode.Parse(text, documentOptions: new() { CommentHandling = JsonCommentHandling.Skip })!.AsObject();
         return Results.Ok(new { card, report = validator.Validate(card) });
     }
-    catch (Exception ex) { return Bad("Не удалось прочитать карту: " + ex.Message); }
+    catch (Exception ex) { return Bad(isDemo ? "Проверьте формат JSON или XML АДИС и длину полей." : "Не удалось прочитать карту: " + ex.Message); }
 }).DisableAntiforgery();
 
 app.MapPost("/api/ai/analyze", (TextRequest r) =>
@@ -95,6 +166,8 @@ app.MapGet("/api/rules", () => ruleSet.Rules.Select(r => new
 // Примеры для демонстрационной страницы: JSON-карты и XML АДИС
 app.MapGet("/api/samples", () =>
 {
+    if (demo != null)
+        return demo.Examples.Select(x => (object)new { file = x.Key, title = JsonNode.Parse(x.Value)!["title"] }).ToList();
     var list = new List<object>();
     if (Directory.Exists(samplesDir))
         foreach (var f in Directory.GetFiles(samplesDir, "*.*", SearchOption.AllDirectories)
@@ -111,6 +184,8 @@ app.MapGet("/api/samples", () =>
 
 app.MapGet("/api/samples/{**file}", (string file) =>
 {
+    if (demo != null)
+        return demo.Examples.TryGetValue(file, out var json) ? Results.Text(json, "application/json") : Results.NotFound();
     var path = Path.GetFullPath(Path.Combine(samplesDir, file));
     if (!path.StartsWith(Path.GetFullPath(samplesDir)) || !File.Exists(path)) return Results.NotFound();
     var text = File.ReadAllText(path);
@@ -122,31 +197,43 @@ app.MapGet("/api/samples/{**file}", (string file) =>
 
 // ======================================================= хранилище карт (общее для АРМ разметки и АРМ бригады)
 
-app.MapPost("/api/store/upload", async (HttpRequest req) =>
+if (demo != null)
+    app.MapPost("/api/demo/reset", (CardSession session) =>
+    {
+        session.Cards = new DemoCards(demo.Examples);
+        session.Reports.Clear();
+        return Results.NoContent();
+    });
+
+app.MapPost("/api/store/upload", async (CardSession session, HttpRequest req) =>
 {
     if (!req.HasFormContentType) return Bad("Ожидается загрузка файлов (multipart/form-data)");
-    var form = await req.ReadFormAsync();
+    IFormCollection form;
+    try { form = await req.ReadFormAsync(req.HttpContext.RequestAborted); }
+    catch (InvalidDataException) { return Bad("Проверьте формат и количество файлов."); }
+    if (isDemo && form.Files.Count is 0 or > DemoInput.BatchLimit) return Bad("Выберите от 1 до 3 файлов.");
     var results = new List<CardStore.UploadResult>();
     foreach (var f in form.Files)
     {
+        if (isDemo && f.Length > DemoInput.FileLimit) { results.Add(new(f.FileName, null, "error", "Файл больше 64 КиБ", null)); continue; }
         if (f.Length > 5_000_000) { results.Add(new(f.FileName, null, "error", "Файл больше 5 МБ", null)); continue; }
         using var ms = new MemoryStream();
         await f.CopyToAsync(ms);
-        results.Add(store.Upload(f.FileName, ms.ToArray()));
+        results.Add(session.Cards.Upload(f.FileName, ms.ToArray()));
     }
     return Results.Ok(results);
 }).DisableAntiforgery();
 
-app.MapGet("/api/store/cards", (bool? withReport) =>
+app.MapGet("/api/store/cards", (CardSession session, bool? withReport) =>
 {
     var rows = new List<object>();
-    foreach (var m in store.List().OrderByDescending(m => m.UploadedAt).ThenBy(m => m.Id, StringComparer.Ordinal))
+    foreach (var m in session.Cards.List().OrderByDescending(m => m.UploadedAt).ThenBy(m => m.Id, StringComparer.Ordinal))
     {
         JsonObject? card;
-        try { card = store.GetCard(m.Id); } catch { continue; }
+        try { card = session.Cards.GetCard(m.Id); } catch { continue; }
         if (card is null) continue;
-        var label = store.GetLabel(m.Id);
-        ValidationReport? rep = withReport == true ? ReportFor(m) : null;
+        var label = session.Cards.GetLabel(m.Id);
+        ValidationReport? rep = withReport == true ? ReportFor(session, m) : null;
         rows.Add(new
         {
             m.Id, m.FileName, m.Format, m.UploadedAt, m.UpdatedAt, m.BrigadeStatus, m.Edits, m.SentAt,
@@ -165,64 +252,70 @@ app.MapGet("/api/store/cards", (bool? withReport) =>
     return rows;
 });
 
-app.MapGet("/api/store/cards/{id}", (string id) =>
+app.MapGet("/api/store/cards/{id}", (CardSession session, string id) =>
 {
-    var meta = store.ReadMeta(id);
-    var card = meta is null ? null : store.GetCard(meta.Id);
-    return card is null ? Results.NotFound() : Results.Ok(new { meta, card, report = ReportFor(meta!) });
+    var meta = session.Cards.ReadMeta(id);
+    var card = meta is null ? null : session.Cards.GetCard(meta.Id);
+    return card is null ? Results.NotFound() : Results.Ok(new { meta, card, report = ReportFor(session, meta!) });
 });
 
 // Сохранение карты из АРМ бригады; в ответе — карта после сохранения и свежий отчёт
-app.MapPut("/api/store/cards/{id}", async (string id, HttpRequest req) =>
+app.MapPut("/api/store/cards/{id}", async (CardSession session, string id, HttpRequest req) =>
 {
     if (await ReadCard(req) is not { } edited) return Bad("Ожидается JSON-объект карты");
-    if (store.ReadMeta(id)?.BrigadeStatus == "sent") return Results.Conflict(new { error = "Карта уже отправлена" });
+    if (session.Cards.ReadMeta(id)?.BrigadeStatus == "sent") return Results.Conflict(new { error = "Карта уже отправлена" });
     JsonObject? card;
-    try { card = store.SaveCard(id, edited); }
-    catch (Exception ex) { return Bad("Не удалось сохранить карту: " + ex.Message); }
+    try { card = session.Cards.SaveCard(id, edited); }
+    catch (Exception ex) { return Bad(isDemo ? "Проверьте поля и размер карты." : "Не удалось сохранить карту: " + ex.Message); }
     if (card is null) return Results.NotFound();
-    var meta = store.ReadMeta(id)!;
-    return Results.Ok(new { meta, card, report = ReportFor(meta) });
+    var meta = session.Cards.ReadMeta(id)!;
+    return Results.Ok(new { meta, card, report = ReportFor(session, meta) });
 });
 
 // Отправка карты: только если нет ошибок (предупреждения допустимы)
-app.MapPost("/api/store/cards/{id}/send", (string id) =>
+app.MapPost("/api/store/cards/{id}/send", (CardSession session, string id) =>
 {
-    var meta = store.ReadMeta(id);
+    var meta = session.Cards.ReadMeta(id);
     if (meta is null) return Results.NotFound();
-    var rep = ReportFor(meta);
+    var rep = ReportFor(session, meta);
     if (rep.Errors > 0) return Results.Conflict(new { error = $"В карте остались ошибки: {rep.Errors}", report = rep });
-    store.SetStatus(id, "sent");
-    return Results.Ok(new { meta = store.ReadMeta(id), report = rep });
+    session.Cards.SetStatus(id, "sent");
+    return Results.Ok(new { meta = session.Cards.ReadMeta(id), report = rep });
 });
 
-app.MapPost("/api/store/cards/{id}/reset", (string id) =>
-    store.Reset(id) ? Results.Ok(new { meta = store.ReadMeta(id), card = store.GetCard(id) }) : Results.NotFound());
+app.MapPost("/api/store/cards/{id}/reset", (CardSession session, string id) =>
+    session.Cards.Reset(id) ? Results.Ok(new { meta = session.Cards.ReadMeta(id), card = session.Cards.GetCard(id) }) : Results.NotFound());
 
-app.MapGet("/api/store/cards/{id}/file", (string id, bool? original) =>
-    store.GetFile(id, original == true) is { } f
+app.MapGet("/api/store/cards/{id}/file", (CardSession session, string id, bool? original) =>
+    session.Cards.GetFile(id, original == true) is { } f
         ? Results.File(Encoding.UTF8.GetBytes(f.Content), f.ContentType, (original == true ? "исходная_" : "") + f.FileName)
         : Results.NotFound());
 
-app.MapDelete("/api/store/cards/{id}", (string id) => store.Delete(id) ? Results.NoContent() : Results.NotFound());
+app.MapDelete("/api/store/cards/{id}", (CardSession session, string id) =>
+{
+    if (!session.Cards.Delete(id)) return Results.NotFound();
+    session.Reports.TryRemove(id, out _);
+    return Results.NoContent();
+});
 
 // ======================================================= разметка
 
 // Всё для экрана разметки: тексты карты, сохранённая разметка и подсказка нейросети
-app.MapGet("/api/markup/{id}", (string id) =>
+app.MapGet("/api/markup/{id}", (CardSession session, string id) =>
 {
-    var meta = store.ReadMeta(id);
-    var card = meta is null ? null : store.GetCard(meta.Id);
+    var meta = session.Cards.ReadMeta(id);
+    var card = meta is null ? null : session.Cards.GetCard(meta.Id);
     if (card is null) return Results.NotFound();
     List<AiFeature>? suggestion = null;
-    if (analyzer.Loaded)
+    if (isDemo) suggestion = ReportFor(session, meta!).AiFeatures;
+    else if (analyzer.Loaded)
         try
         {
             suggestion = analyzer.Analyze(CardPath.AsString(card["complaints"]) ?? "", CardPath.AsString(card["anamnesis"]) ?? "",
                 CardPath.AsString(card["epidAnamnesis"])).Features.Values.ToList();
         }
         catch { /* без подсказки */ }
-    var label = store.GetLabel(meta!.Id);
+    var label = session.Cards.GetLabel(meta!.Id);
     return Results.Ok(new
     {
         id = meta.Id,
@@ -247,10 +340,12 @@ app.MapGet("/api/markup/{id}", (string id) =>
     });
 });
 
-app.MapPut("/api/markup/{id}", (string id, LabelRecord label) =>
+app.MapPut("/api/markup/{id}", (CardSession session, string id, LabelRecord label) =>
 {
-    var card = store.GetCard(id);
+    var card = session.Cards.GetCard(id);
     if (card is null) return Results.NotFound();
+    if (label.Labels == null || label.Spans == null || (isDemo && label.Spans.Count > 64))
+        return Bad("Проверьте разметку и количество фрагментов.");
     var codes = OnnxMedicalTextAnalyzer.Labels.Select(l => l.Code).ToHashSet();
     var clean = new LabelRecord
     {
@@ -262,26 +357,27 @@ app.MapPut("/api/markup/{id}", (string id, LabelRecord label) =>
     };
     foreach (var s in label.Spans)
     {
+        if (s == null || s.Field is not ("complaints" or "anamnesis" or "epidAnamnesis")) continue;
         var text = CardPath.AsString(card[s.Field]) ?? "";
-        if (!codes.Contains(s.Label) || s.Start < 0 || s.Length <= 0 || s.Start + s.Length > text.Length) continue;
+        if (!codes.Contains(s.Label) || s.Start < 0 || s.Length <= 0 || s.Start > text.Length - s.Length) continue;
         clean.Spans.Add(s with { Text = text.Substring(s.Start, s.Length) });
         clean.Labels[s.Label] = true;   // отмеченный фрагмент означает, что признак есть
     }
     if (!clean.Skipped && clean.Labels.Values.Any(v => v is null))
         return Bad("Ответьте на все вопросы (да или нет) или пропустите карту");
-    store.SaveLabel(id, clean);
+    session.Cards.SaveLabel(id, clean);
     return Results.Ok(new { label = clean, labelState = LabelState(clean, card) });
 });
 
-app.MapGet("/api/dataset/stats", () =>
+app.MapGet("/api/dataset/stats", (CardSession session) =>
 {
     int total = 0, done = 0, skipped = 0, stale = 0;
     var positives = OnnxMedicalTextAnalyzer.Labels.ToDictionary(l => l.Code, _ => 0);
-    foreach (var m in store.List())
+    foreach (var m in session.Cards.List())
     {
         total++;
-        var card = store.GetCard(m.Id);
-        var label = store.GetLabel(m.Id);
+        var card = session.Cards.GetCard(m.Id);
+        var label = session.Cards.GetLabel(m.Id);
         switch (LabelState(label, card!))
         {
             case "done":
@@ -296,13 +392,13 @@ app.MapGet("/api/dataset/stats", () =>
 });
 
 // Размеченный датасет в формате обучения (ml/train.py): text, labels, spans [начало, конец, признак]
-app.MapGet("/api/dataset/export", () =>
+app.MapGet("/api/dataset/export", (CardSession session) =>
 {
     var sb = new StringBuilder();
-    foreach (var m in store.List().OrderBy(m => m.Id, StringComparer.Ordinal))
+    foreach (var m in session.Cards.List().OrderBy(m => m.Id, StringComparer.Ordinal))
     {
-        var card = store.GetCard(m.Id)!;
-        var label = store.GetLabel(m.Id);
+        var card = session.Cards.GetCard(m.Id)!;
+        var label = session.Cards.GetLabel(m.Id);
         if (LabelState(label, card) != "done") continue;
         var mt = new ModelText(CardPath.AsString(card["complaints"]) ?? "", CardPath.AsString(card["anamnesis"]) ?? "",
                                CardPath.AsString(card["epidAnamnesis"]));
@@ -320,19 +416,20 @@ app.MapGet("/api/dataset/export", () =>
 
 // ======================================================= модель
 
-app.MapGet("/api/model", () => new { status = analyzer.Status, loadedAt = analyzer.LoadedAt, info = analyzer.Info });
+string ModelStatus() => isDemo && !analyzer.Loaded ? "unavailable" : analyzer.Status;
+app.MapGet("/api/model", () => new { status = ModelStatus(), loadedAt = analyzer.LoadedAt, info = isDemo ? null : analyzer.Info });
 
 // Перезагрузка модели после переобучения (файлы уже положены в папку модели)
 app.MapPost("/api/admin/reload-model", (HttpRequest req) =>
 {
     if (!AdminOk(req)) return Results.StatusCode(403);
     bool ok = analyzer.Reload();
-    reports.Clear();
+    normal!.Reports.Clear();
     return ok ? Results.Ok(new { status = analyzer.Status, info = analyzer.Info })
               : Results.Problem(analyzer.Status, statusCode: 500);
 });
 
-app.MapGet("/api/health", () => new { status = "ok", ai = analyzer.Status, rules = ruleSet.Rules.Count, cards = store.List().Count() });
+app.MapGet("/api/health", () => new { status = "ok", ai = ModelStatus(), rules = ruleSet.Rules.Count, cards = demo?.Examples.Count ?? disk!.List().Count() });
 
 app.Run();
 

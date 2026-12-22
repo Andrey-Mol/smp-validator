@@ -1,0 +1,19 @@
+# Запуск на сервере:  docker compose up -d --build
+# Сервис: http://<сервер>:5080  (АРМ бригады — /brigade/, АРМ разметки — /markup/)
+services:
+  smp:
+    build: .
+    image: smp-card-validator:1.0
+    container_name: smp-card-validator
+    ports:
+      - "127.0.0.1:5080:8080"
+    volumes:
+      - smp-data:/data              # карты и разметка (сохраняются между перезапусками)
+      - ./deploy/model:/model       # модель: model.onnx, vocab.txt, labels.json (+ model_info.json)
+    environment:
+      # ключ для POST /api/admin/reload-model; ключ обязателен
+      - Admin__Key=${ADMIN_KEY:?Set ADMIN_KEY}
+      - Data__SeedSamples=${SEED_SAMPLES:-false}
+    restart: unless-stopped
+volumes:
+  smp-data:

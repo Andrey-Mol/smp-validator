@@ -62,8 +62,10 @@
   .error-box { color: var(--err); margin-top: 8px; white-space: pre-wrap; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } textarea { height: 260px; } }
 </style>
+<script src="/mode.js"></script>
 </head>
 <body>
+<div class="demo-only" style="background:#fff3d4;color:#62400b;padding:9px 16px;font:14px/1.45 system-ui;text-align:center"><strong>Демо</strong> · Карты вымышлены. Не вводите реальные данные. Правки удаляются после 30 минут бездействия.</div>
 <header>
   <h1><a href="/" style="color:#fff;text-decoration:none">Контроль качества карт вызова СМП</a></h1>
   <span>правила Кунгурской ССМП + ruBERT</span>
@@ -72,12 +74,13 @@
 <main>
   <section class="panel">
     <h2>Карта вызова</h2>
+    <p class="demo-only">Для разовой проверки загрузите вымышленную карту до 64 КиБ. Она не добавится в список АРМ. Сравните карты 06 и 07. Жалобы одинаковые, но во второй карте заполнена шкала боли.</p>
     <select id="samples"><option value="">— пример карты —</option></select>
     <div class="row">
       <label class="file">Загрузить карту (XML АДИС или JSON)…<input type="file" id="file" accept=".xml,.json,.txt"></label>
       <button class="primary" id="run">Проверить</button>
     </div>
-    <textarea id="json" spellcheck="false" placeholder="Выберите пример, загрузите файл или вставьте JSON карты"></textarea>
+    <textarea id="json" spellcheck="false" placeholder="Выберите пример карты из списка"></textarea>
     <div class="error-box" id="err"></div>
   </section>
 
@@ -106,7 +109,7 @@ async function init() {
   } catch { $("status").textContent = "сервис недоступен"; }
   const list = await api("/api/samples").catch(() => []);
   for (const s of list) $("samples").insertAdjacentHTML("beforeend", `<option value="${esc(s.file)}">${esc(s.title)}</option>`);
-  if (list.length) { $("samples").value = list[0].file; await loadSample(); }
+  if (list.length) { $("samples").value = (window.smpDemo ? list.find(s => s.file.startsWith("06_")) ?? list[0] : list[0]).file; await loadSample(); }
 }
 
 async function loadSample() {
@@ -123,8 +126,12 @@ $("file").onchange = async e => {
   if (!f) return;
   $("samples").value = "";
   e.target.value = "";
-  const text = await f.text();
-  if (text.trimStart().startsWith("<")) {
+  if (window.smpDemo && (f.size > 65536 || !/\.(json|xml)$/i.test(f.name))) {
+    $("err").textContent = "Нужен JSON или XML АДИС до 64 КиБ."; return;
+  }
+  $("err").textContent = "";
+  const text = window.smpDemo ? "" : await f.text();
+  if (window.smpDemo || text.trimStart().startsWith("<")) {
     // XML АДИС переводит во внутреннюю карту сервис
     const fd = new FormData(); fd.append("file", f);
     try {

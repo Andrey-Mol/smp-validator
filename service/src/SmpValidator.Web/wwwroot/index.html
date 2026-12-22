@@ -19,8 +19,11 @@
   footer { max-width: 1080px; margin: 0 auto 30px; padding: 0 24px; color: #6a7682; font-size: 13px; }
   footer code { background: #fff; padding: 1px 6px; border-radius: 4px; }
 </style>
+<script src="/mode.js"></script>
 </head>
 <body>
+<div class="demo-only" style="background:#fff3d4;color:#62400b;padding:9px 16px;font:14px/1.45 system-ui;text-align:center"><strong>Демо</strong> · Карты вымышлены. Не вводите реальные данные. Сессия истекает через 30 минут бездействия.
+<button type="button" style="margin-left:10px;padding:5px 12px;border:1px solid #bc9344;background:#fff9eb;color:#62400b;border-radius:6px;cursor:pointer" onclick="resetDemo()">Сбросить демо</button></div>
 <header>
   <h1>Интеллектуальная система контроля качества карт вызова СМП</h1>
   <p>Правила Кунгурской ССМП + дообученная модель ruBERT · <span id="st">…</span></p>
@@ -28,7 +31,8 @@
 <main>
   <a class="tile" href="/markup/">
     <h2>АРМ разметки</h2>
-    <p>Загрузка карт, разметка текста специалистом и выгрузка размеченного датасета для дообучения модели.</p>
+    <p class="demo-only">Загрузите вымышленную карту или выберите пример. Отметьте признаки и скачайте свою разметку в JSONL.</p>
+    <p class="local-only">Загрузка карт, разметка текста специалистом и выгрузка размеченного датасета для дообучения модели.</p>
     <span class="who">для врача-эксперта</span>
   </a>
   <a class="tile" href="/brigade/">
@@ -42,10 +46,11 @@
     <span class="who">для разработчиков</span>
   </a>
 </main>
-<footer>API: <code>POST /api/cards/validate</code>, <code>/api/store/*</code>, <code>/api/markup/*</code>, <code>/api/dataset/export</code>, <code>/api/model</code></footer>
+<footer class="demo-only">Начните с <a href="/brigade/?card=DEMO-02">карты 02</a>. Укажите прибытие в 10:15 и проверьте, как изменится отчёт.</footer>
+<footer class="local-only">API: <code>POST /api/cards/validate</code>, <code>/api/store/*</code>, <code>/api/markup/*</code>, <code>/api/dataset/export</code>, <code>/api/model</code></footer>
 <script>
 fetch("/api/health").then(r => r.json()).then(h => {
-  document.getElementById("st").textContent = `правил: ${h.rules} · карт в хранилище: ${h.cards} · нейросеть: ${h.ai === "loaded" ? "подключена" : "недоступна"}`;
+  document.getElementById("st").textContent = `правил: ${h.rules} · ${window.smpDemo ? "исходных примеров" : "карт в хранилище"}: ${h.cards} · нейросеть: ${h.ai === "loaded" ? "подключена" : "недоступна"}`;
 }).catch(() => document.getElementById("st").textContent = "сервис недоступен");
 </script>
 </body>

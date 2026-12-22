@@ -5,12 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>АРМ бригады СМП — карта вызова</title>
 <link rel="stylesheet" href="brigade.css">
+<script src="/mode.js"></script>
 </head>
 <body>
 <header class="top">
   <a class="brand" href="/">АРМ бригады СМП</a>
-  <span class="sub">имитация · карты проверяются при заполнении</span>
+  <span class="sub demo-only">Демо · Не вводите реальные данные. Правки хранятся до 30 минут бездействия.</span>
+  <span class="sub local-only">имитация · карты проверяются при заполнении</span>
   <span class="sp"></span>
+  <button class="btn small demo-only" onclick="resetDemo()">Сбросить демо</button>
   <span id="aiStatus" class="muted"></span>
 </header>
 
@@ -20,6 +23,7 @@
       <b>Вызовы</b>
       <label class="btn small">Загрузить карту<input type="file" id="upload" accept=".xml,.json,.txt" multiple hidden></label>
     </div>
+    <p class="demo-only muted" style="margin:10px 14px;font-size:13px">Только вымышленные карты. До 5 загрузок в сессии, по 3 файла за раз. JSON или XML АДИС до 64 КиБ.</p>
     <div id="cards"></div>
   </aside>
 

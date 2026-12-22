@@ -66,13 +66,13 @@ async function loadList(selectId) {
   } catch (e) { toast(e.message, true); return; }
   $("#cards").innerHTML = cards.length ? cards.map(c => `
     <div class="call ${cur?.id === c.id ? "on" : ""}" data-id="${esc(c.id)}">
-      <div class="n">Вызов №${esc(c.callNumber ?? c.id)} <span class="muted">· ${esc(c.callDate ?? "")}</span></div>
-      <div class="p">${esc(c.patientName || "пациент не указан")}${c.age != null ? `, ${c.age} л.` : ""}</div>
+      <div class="n">Вызов №${esc(c.callNumber ?? c.id)} <span class="muted">${c.callDate ? "· " + esc(c.callDate) : ""}</span></div>
+      <div class="p">${esc(window.smpDemo ? (c.title || c.id).replace(" (синтетическая карта)", "") : c.patientName || "пациент не указан")}${c.age != null ? `, ${c.age} л.` : ""}</div>
       <div class="p">${esc([c.diagnosis, c.diagnosisText].filter(Boolean).join(" "))}</div>
       <div class="row">${statusBadges(c)}</div>
-    </div>`).join("") : `<div class="placeholder">Карт нет. Загрузите XML-выгрузку.</div>`;
+    </div>`).join("") : `<div class="placeholder">Карт нет. Загрузите JSON или XML АДИС.</div>`;
   $$(".call").forEach(el => el.onclick = () => openCard(el.dataset.id));
-  if (selectId) openCard(selectId);
+  if (selectId && cards.some(c => c.id === selectId)) openCard(selectId);
 }
 function statusBadges(c) {
   const b = [];
@@ -124,20 +124,21 @@ function renderForm() {
 
   $("#main").innerHTML = `
     <div class="cardbar">
-      <h1>Вызов №${esc(c.callNumber ?? c.id)} <span class="muted">от ${esc(c.callDate ?? "")}</span></h1>
+      <h1>Вызов №${esc(c.callNumber ?? c.id)} <span class="muted">${c.callDate ? "от " + esc(c.callDate) : ""}</span></h1>
       <span class="dirty" id="dirty"></span>
       <span class="sp"></span>
       <button class="btn" id="bReset" title="Отменить все исправления и вернуть карту в исходный вид">Вернуть исходную</button>
-      <a class="btn" href="/api/store/cards/${encodeURIComponent(cur.id)}/file">Скачать ${cur.meta.format === "adis" ? "XML" : "JSON"}</a>
+      <a class="btn" title="Скачать сохранённую версию" href="/api/store/cards/${encodeURIComponent(cur.id)}/file">Скачать ${cur.meta.format === "adis" ? "XML" : "JSON"}</a>
+      <button class="btn demo-only" id="bDelete" style="color:#b42318">Удалить карту</button>
       <button class="btn primary" id="bSave">Сохранить</button>
-      <button class="btn go" id="bSend">Отправить карту</button>
+      <button class="btn go" id="bSend">${window.smpDemo ? "Отправить (демо)" : "Отправить карту"}</button>
     </div>
     ${isSent() ? `<div class="banner sent">Карта отправлена ${esc(new Date(cur.meta.sentAt).toLocaleString("ru-RU"))}. Для правки верните исходную карту.</div>` : ""}
 
     <section class="blk"><h2>Вызов и пациент</h2><div class="grid">
       <label class="f"><span>Бригада</span><input readonly value="${esc([c.brigade?.number, c.brigade?.profile].filter(Boolean).join(", "))}"></label>
       <label class="f full"><span>Повод</span><input readonly value="${esc(c.reason?.text)}"></label>
-      <label class="f full"><span>Пациент</span><input readonly value="${esc(c.patientName || "—")}"></label>
+      <label class="f full"><span>Пациент</span><input readonly value="${esc(window.smpDemo ? "Учебная карта" : c.patientName || "—")}"></label>
       <label class="f"><span>Возраст</span><input readonly value="${esc(c.patient?.age ?? "—")}"></label>
       <label class="f"><span>Пол</span><input readonly value="${sex}"></label>
       ${field("patient.pregnant", "Беременность", { type: "bool", options: [["", "не указано"], ["true", "да"], ["false", "нет"]] })}
@@ -208,6 +209,18 @@ function renderForm() {
   $("#bSave").onclick = save;
   $("#bSend").onclick = send;
   $("#bReset").onclick = reset;
+  if (window.smpDemo) $("#bDelete").onclick = async () => {
+    const id = cur.id;
+    if (!confirm("Удалить карту и её разметку из вашей сессии?")) return;
+    try {
+      await api("/api/store/cards/" + encodeURIComponent(id), { method: "DELETE" });
+      dirty = false; clearTimeout(timer); ++seq; cur = null;
+      $("#main").textContent = "Выберите другую карту слева.";
+      $("#check").replaceChildren();
+      await loadList();
+      toast("Карта удалена из вашей сессии");
+    } catch (e) { toast(e.message, true); }
+  };
   $("#bAdd") && ($("#bAdd").onclick = () => {
     rows.push({ name: "", kind: "medication", time: null, dose: null, unit: "", quantity: 1, route: "", place: "scene", code: "" });
     renderRows(); markDirty(); validateSoon();
@@ -403,6 +416,10 @@ async function reset() {
 }
 
 $("#upload").onchange = async e => {
+  if (window.smpDemo && (e.target.files.length > 3 || [...e.target.files].some(f => f.size > 65536 || !/\.(json|xml)$/i.test(f.name)))) {
+    e.target.value = "";
+    toast("Выберите до 3 файлов JSON или XML АДИС по 64 КиБ.", true); return;
+  }
   const fd = new FormData();
   for (const f of e.target.files) fd.append("files", f);
   e.target.value = "";
@@ -415,7 +432,8 @@ $("#upload").onchange = async e => {
 };
 
 $("#main").addEventListener("input", onEdit);
+window.addEventListener("demo-reset", () => { dirty = false; });
 window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 api("/api/health").then(h => $("#aiStatus").textContent = h.ai === "loaded" ? "нейросеть подключена" : "нейросеть недоступна").catch(() => {});
-loadList(new URLSearchParams(location.search).get("card"));
+loadList(new URLSearchParams(location.search).get("card") || (window.smpDemo ? "DEMO-02" : null));

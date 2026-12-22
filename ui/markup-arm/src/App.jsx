@@ -47,10 +47,12 @@ export default function App() {
     const order = [...list.slice(i + 1), ...list.slice(0, Math.max(i, 0))];
     const next = order.find(needsWork);
     if (next) { open(next.id); setMsg({ text }); }
-    else { go("cards"); setMsg({ text: text + " Все карты размечены — датасет можно выгружать." }); }
+    else { go("cards"); setMsg({ text: text + " Все карты размечены." }); }
   }
 
   return (
+
+
     <div className="app">
       <nav>
         <div className="logo"><EditNote /></div>
@@ -58,11 +60,13 @@ export default function App() {
         <button className={view === "cards" ? "on" : ""} onClick={() => go("cards")}><ListAlt /> Карты</button>
         <button className={view === "label" ? "on" : ""} onClick={() => (current ? setView("label") : startNext())}><Draw /> Разметка</button>
         <button className={view === "dataset" ? "on" : ""} onClick={() => go("dataset")}><Storage /> Датасет и модель</button>
+        {window.smpDemo && <button onClick={window.resetDemo}>Сбросить демо</button>}
         <div className="nav-foot">
           <a href="/brigade/">АРМ бригады</a> · <a href="/">главная</a>
         </div>
       </nav>
       <main>
+        {window.smpDemo && <div style={{background:"#fff3d4", color:"#62400b", padding:10, textAlign:"center"}}>Демо · Не вводите реальные данные. Разметка удаляется после 30 минут бездействия.</div>}
         {msg && (
           <div className={"msg" + (msg.bad ? " bad" : "")}>
             <span>{msg.text}</span>

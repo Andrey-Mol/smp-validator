@@ -21,6 +21,10 @@ export default function CardsScreen({ cards, reload, open, start, setMsg }) {
 
   async function send(files) {
     if (!files.length) return;
+    if (window.smpDemo && (files.length > 3 || files.some(f => f.size > 65536 || !/\.(json|xml)$/i.test(f.name)))) {
+      setMsg({ text: "До 3 файлов JSON или XML АДИС по 64 КиБ.", bad: true });
+      return;
+    }
     setBusy(true);
     try {
       const res = await upload(files);
@@ -47,8 +51,9 @@ export default function CardsScreen({ cards, reload, open, start, setMsg }) {
   return (
     <>
       <h1>Карты для разметки</h1>
+      {window.smpDemo ? <p className="lead">Размечайте только вымышленные карты. Свои карты в этой сессии — {cards.filter(c => c.id.startsWith("USER-")).length} из 5.</p> :
       <p className="lead">Загрузите карты вызова, затем отметьте в тексте каждой карты боль, онкологию, прививки, судороги и рвоту.
-        Из размеченных карт собирается датасет для дообучения нейросети.</p>
+        Из размеченных карт собирается датасет для дообучения нейросети.</p>}
 
       <div className={"drop" + (over ? " over" : "")}
         onClick={() => input.current.click()}
@@ -57,7 +62,7 @@ export default function CardsScreen({ cards, reload, open, start, setMsg }) {
         onDrop={e => { e.preventDefault(); setOver(false); send([...e.dataTransfer.files]); }}>
         <CloudUpload />
         <b>{busy ? "Загружаю…" : "Перетащите сюда файлы карт или нажмите, чтобы выбрать"}</b>
-        <span className="muted">XML-выгрузка АДИС, можно сразу несколько файлов</span>
+        <span className="muted">{window.smpDemo ? "JSON или XML АДИС · до 3 файлов по 64 КиБ" : "JSON или XML АДИС, можно сразу несколько файлов"}</span>
         <input ref={input} type="file" multiple accept=".xml,.json,.txt" hidden
           onChange={e => { send([...e.target.files]); e.target.value = ""; }} />
       </div>
@@ -87,7 +92,16 @@ export default function CardsScreen({ cards, reload, open, start, setMsg }) {
         {shown.length === 0 && <div className="tempty">Карт нет.</div>}
         {shown.map(c => (
           <div key={c.id} className="trow" onClick={() => open(c.id)} title="Открыть для разметки">
-            <div><b>№{c.callNumber ?? c.id}</b><div className="muted small">{c.callDate}</div></div>
+            <div><b>№{c.callNumber ?? c.id}</b>
+            {window.smpDemo && <button className="b" style={{marginLeft:8,color:"#b42318"}} onClick={async e => {
+              e.stopPropagation();
+              if (!confirm("Удалить карту и её разметку из вашей сессии?")) return;
+              try {
+                const res = await fetch("/api/store/cards/" + encodeURIComponent(c.id), {method:"DELETE"});
+                if (!res.ok) throw new Error();
+                await reload();
+              } catch { setMsg({text:"Не удалось удалить карту.",bad:true}); }
+            }}>Удалить</button>}<div className="muted small">{window.smpDemo ? c.title?.replace(/^\d+ · | \(синтетическая карта\)$/g, "") : c.callDate}</div></div>
             <div>{c.age != null ? `${c.age} л.` : "—"}{c.sex ? `, ${c.sex === "F" ? "жен." : "муж."}` : ""}</div>
             <div>{[c.diagnosis, c.diagnosisText].filter(Boolean).join(" ") || "—"}</div>
             <div><span className={"state " + c.labelState} title={STATE_HINT[c.labelState]}>{STATE[c.labelState]}</span></div>

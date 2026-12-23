@@ -1,13 +1,73 @@
-name: Check
+name: Check and deploy demo
 on: [push, pull_request]
 permissions:
   contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - run: dotnet build service/src/SmpValidator.Web -c Release
+      - name: Build markup UI
+        working-directory: ui/markup-arm
+        run: npm ci && npm run build
+      - name: Publish Linux application
+        run: |
+          dotnet publish service/src/SmpValidator.Web -r linux-x64 --self-contained true -c Release -o "$RUNNER_TEMP/app" -p:ServerGarbageCollection=false
+          cd "$RUNNER_TEMP/app"
+          test -s wwwroot/markup/index.html
+          test ! -e AiModel/model.onnx
+          test ! -e Samples
+          test ! -e Data
+          tar -czf "$RUNNER_TEMP/demo.tar.gz" .
+      - name: Test demo without private model weights
+        run: |
+          cd "$RUNNER_TEMP/app"
+          ./SmpValidator.Web --urls http://127.0.0.1:18473 --Demo:Enabled true &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:18473/api/health
+          python3 "$GITHUB_WORKSPACE/service/tests/demo_smoke.py" --no-model
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/demo-mode')
+        with:
+          name: demo
+          path: ${{ runner.temp }}/demo.tar.gz
+          retention-days: 1
+          compression-level: 0
+
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/demo-mode')
+    environment: smp-demo
+    concurrency: smp-demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: demo
+      - name: Install release and check health
+        env:
+          HOST: ${{ secrets.SMP_HOST }}
+          KEY: ${{ secrets.SMP_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -f "$dir/key" "$dir/hosts"' EXIT
+          printf '%s\n' "$KEY" > "$dir/key"
+          unset KEY
+          printf '%s %s\n' "$HOST" 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICLJzHwgBNMA+R2ZeHjta7E4lgeDBkM7pqwjKItTjT+T' > "$dir/hosts"
+          { sha256sum demo.tar.gz | cut -d' ' -f1; cat demo.tar.gz; } |
+            ssh -T -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts" "smp-publish@$HOST" deploy
+          curl -fsS --max-time 10 https://smp.banzai.h1n.ru/api/health | jq -e '.ai == "loaded" and .cards == 10'

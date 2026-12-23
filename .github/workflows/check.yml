@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 8.0.x
+      - name: Test rules, ADIS and storage
+        run: dotnet test service/tests/SmpValidator.Tests -c Release
       - name: Build markup UI
         working-directory: ui/markup-arm
         run: npm ci && npm run build

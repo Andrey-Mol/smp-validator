@@ -7,11 +7,11 @@ using SmpValidator.Web;
 
 namespace SmpValidator.Tests;
 
-/// <summary>Чтение и запись карт в формате АДИС на реальных (обезличенных тестовых) выгрузках.</summary>
+/// <summary>Чтение и запись карт в формате АДИС на синтетических примерах.</summary>
 public class AdisCardTests
 {
     private static readonly RuleSet Rules = CardValidator.LoadRules(Path.Combine(Paths.Web, "Config", "rules.json"));
-    public static string File(string name) => Path.Combine(Paths.Web, "Samples", "adis", name);
+    public static string File(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", "adis", name);
     private static XDocument Doc(string name) => AdisCard.Parse(AdisCard.DecodeFile(System.IO.File.ReadAllBytes(File(name))));
 
     /// <summary>Нейросеть в этих тестах не нужна: признаки задаются явно.</summary>
@@ -30,17 +30,17 @@ public class AdisCardTests
         new CardValidator(new RulesEngine(Rules), new Stub(ai)).Validate(card);
 
     [Fact]
-    public void ReadsRealCard()
+    public void ReadsSyntheticCard()
     {
-        var c = AdisCard.ToCard(Doc("07_seizure_real.xml"));
-        Assert.Equal("532150-1112", CardPath.AsString(c["id"]));
+        var c = AdisCard.ToCard(Doc("07_seizure.xml"));
+        Assert.Equal("900000-7", CardPath.AsString(c["id"]));
         Assert.Equal(59, CardPath.AsNumber(c["patient"]!["age"]));
         Assert.Equal("F", CardPath.AsString(c["patient"]!["sex"]));
         Assert.Equal("G31.2", CardPath.AsString(c["diagnosis"]!["main"]));
         Assert.Equal("G40.9", CardPath.AsString(c["diagnosis"]!["second"]));
         Assert.Equal("11", CardPath.AsString(c["result"]!["code"]));
-        Assert.Equal("+ККНД КОМБАЙНОСТРОИТ.5", CardPath.AsString(c["result"]!["hospital"]));
-        Assert.StartsWith("сегодня после двухнедельного запоя", CardPath.AsString(c["anamnesis"]));
+        Assert.Equal("Учебная больница", CardPath.AsString(c["result"]!["hospital"]));
+        Assert.StartsWith("Синтетический пример", CardPath.AsString(c["anamnesis"]));
         Assert.Equal(180, CardPath.AsNumber(c["vitals"]!["systolicBp"]));
         Assert.Equal("2026-12-20T18:23:00", CardPath.AsString(c["times"]!["arrival"]));
         Assert.Equal(20, c["manipulations"]!.AsArray().Count);
@@ -61,8 +61,8 @@ public class AdisCardTests
         Assert.Equal(kind, AdisCard.KindOf(name, unit, route, dose));
 
     [Theory]
-    [InlineData("07_seizure_real.xml")]
-    [InlineData("08_covid_real.xml")]
+    [InlineData("07_seizure.xml")]
+    [InlineData("08_covid.xml")]
     [InlineData("01_oks.xml")]
     [InlineData("06_stroke.xml")]
     public void RoundTripKeepsCard(string name)
@@ -75,9 +75,9 @@ public class AdisCardTests
     }
 
     [Fact]
-    public void RealCardErrorsDisappearAfterBrigadeFixesThem()
+    public void SyntheticCardErrorsDisappearAfterBrigadeFixesThem()
     {
-        var doc = Doc("07_seizure_real.xml");
+        var doc = Doc("07_seizure.xml");
         var card = AdisCard.ToCard(doc);
         var rep = Check(card, "seizures");
         Assert.Contains(rep.Violations, v => v.RuleId == "R-10");   // у манипуляций нет времени
@@ -104,7 +104,7 @@ public class AdisCardTests
     [Fact]
     public void TimesCrossMidnight()
     {
-        var doc = Doc("08_covid_real.xml");
+        var doc = Doc("08_covid.xml");
         var t = doc.Root!.Element("П4_ВРЕМЯ")!;
         t.Element("ПРИЁМА_ВЫЗОВА")!.Value = "23:50";
         t.Element("ПЕРЕДАЧИ_БРИГАДЕ_СМП")!.Value = "23:52";
@@ -129,10 +129,10 @@ public class AdisCardTests
     public void ReadsWindows1251()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        var xml = System.IO.File.ReadAllText(File("08_covid_real.xml"));
+        var xml = System.IO.File.ReadAllText(File("08_covid.xml"));
         var card = AdisCard.ToCard(AdisCard.Parse(AdisCard.DecodeFile(Encoding.GetEncoding(1251).GetBytes(xml))));
         Assert.Equal("U07.1", CardPath.AsString(card["diagnosis"]!["main"]));
-        Assert.Contains("прививта", CardPath.AsString(card["epidAnamnesis"]));
+        Assert.Contains("привита", CardPath.AsString(card["epidAnamnesis"]));
     }
 }
 
@@ -167,24 +167,24 @@ public class CardStoreTests : IDisposable
     public void UploadEditResetAndLabel()
     {
         var store = new CardStore(_dir);
-        var bytes = System.IO.File.ReadAllBytes(AdisCardTests.File("07_seizure_real.xml"));
+        var bytes = System.IO.File.ReadAllBytes(AdisCardTests.File("07_seizure.xml"));
         Assert.Equal("added", store.Upload("a.xml", bytes).Status);
         Assert.Equal("updated", store.Upload("a.xml", bytes).Status);   // та же карта (NGOD-NUMV) обновляется
         Assert.Equal("error", store.Upload("x.txt", Encoding.UTF8.GetBytes("просто текст")).Status);
 
-        var card = store.GetCard("532150-1112")!;
-        card["localStatus"] = "запах алкоголя изо рта, язык не прикушен.";
-        var saved = store.SaveCard("532150-1112", card)!;
-        Assert.Equal("запах алкоголя изо рта, язык не прикушен.", CardPath.AsString(saved["localStatus"]));
-        Assert.Equal("edited", store.ReadMeta("532150-1112")!.BrigadeStatus);
-        Assert.Contains("СОХРАНЕНИЯ=\"1\"", store.GetFile("532150-1112")!.Value.Content);
+        var card = store.GetCard("900000-7")!;
+        card["localStatus"] = "Исправленная запись.";
+        var saved = store.SaveCard("900000-7", card)!;
+        Assert.Equal("Исправленная запись.", CardPath.AsString(saved["localStatus"]));
+        Assert.Equal("edited", store.ReadMeta("900000-7")!.BrigadeStatus);
+        Assert.Contains("СОХРАНЕНИЯ=\"1\"", store.GetFile("900000-7")!.Value.Content);
 
         var hash = CardStore.TextHash(saved);
-        store.SaveLabel("532150-1112", new LabelRecord { TextHash = hash, Labels = new() { ["seizures"] = true } });
-        Assert.Equal(hash, store.GetLabel("532150-1112")!.TextHash);
+        store.SaveLabel("900000-7", new LabelRecord { TextHash = hash, Labels = new() { ["seizures"] = true } });
+        Assert.Equal(hash, store.GetLabel("900000-7")!.TextHash);
 
-        Assert.True(store.Reset("532150-1112"));
-        Assert.Equal("запах алкоголя изо рта.", CardPath.AsString(store.GetCard("532150-1112")!["localStatus"]));
-        Assert.Equal("new", store.ReadMeta("532150-1112")!.BrigadeStatus);
+        Assert.True(store.Reset("900000-7"));
+        Assert.Equal("Исходная запись.", CardPath.AsString(store.GetCard("900000-7")!["localStatus"]));
+        Assert.Equal("new", store.ReadMeta("900000-7")!.BrigadeStatus);
     }
 }

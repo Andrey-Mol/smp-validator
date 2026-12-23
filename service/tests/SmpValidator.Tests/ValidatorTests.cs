@@ -55,7 +55,7 @@ public class RulesTests
 {
     private static readonly RuleSet Rules = CardValidator.LoadRules(Path.Combine(Paths.Web, "Config", "rules.json"));
 
-    private static JsonNode Sample(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(Paths.Web, "Samples", name)))!;
+    private static JsonNode Sample(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name)))!;
 
     private static List<string> Ids(string sample, IMedicalTextAnalyzer ai, Action<JsonNode>? patch = null)
     {
@@ -148,20 +148,22 @@ public class RulesTests
     }
 }
 
+public sealed class ReferenceFactAttribute : FactAttribute
+{
+    public ReferenceFactAttribute(string reference)
+    {
+        if (!File.Exists(Path.Combine(Paths.Web, "AiModel", reference)))
+            Skip = $"Для сверки с Python нужен AiModel/{reference}";
+    }
+}
+
 public class TokenizerTests
 {
-    private static string? ModelDir()
-    {
-        var d = Path.Combine(Paths.Web, "AiModel");
-        return File.Exists(Path.Combine(d, "tokenizer_reference.jsonl")) ? d : null;
-    }
-
     /// <summary>C#-токенизатор должен давать те же id и смещения, что и BertTokenizerFast при обучении.</summary>
-    [Fact]
+    [ReferenceFact("tokenizer_reference.jsonl")]
     public void MatchesPythonTokenizer()
     {
-        var dir = ModelDir();
-        if (dir is null) { Console.WriteLine("токенизатор: эталон не найден"); return; } // модель ещё не экспортирована
+        var dir = Path.Combine(Paths.Web, "AiModel");
         var tok = new WordPieceTokenizer(Path.Combine(dir, "vocab.txt"));
         int n = 0;
         foreach (var line in File.ReadLines(Path.Combine(dir, "tokenizer_reference.jsonl")))
@@ -186,12 +188,11 @@ public class ModelTests
     /// Сквозная проверка: модель, запущенная из C#, даёт те же вероятности, что и при оценке на Python,
     /// а macro-F1 на тестовой выборке совпадает с отчётом экспорта.
     /// </summary>
-    [Fact]
+    [ReferenceFact("model_reference.jsonl")]
     public void CSharpInferenceMatchesPython()
     {
         var dir = Path.Combine(Paths.Web, "AiModel");
         var refFile = Path.Combine(dir, "model_reference.jsonl");
-        if (!File.Exists(refFile)) return;
         using var ai = new OnnxMedicalTextAnalyzer(new AiOptions { ModelDirectory = dir });
         double worst = 0;
         int n = 5;

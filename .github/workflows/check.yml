@@ -5,8 +5,8 @@ permissions:
 
 jobs:
   check:
-    environment: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/demo-mode') && 'smp-demo' || 'checks' }}
-    concurrency: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/demo-mode') && 'smp-demo' || github.run_id }}
+    environment: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'smp-demo' || 'checks' }}
+    concurrency: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'smp-demo' || github.run_id }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -40,7 +40,7 @@ jobs:
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:18473/api/health
           python3 "$GITHUB_WORKSPACE/service/tests/demo_smoke.py" --no-model
       - name: Install release and check health
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/demo-mode')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         working-directory: ${{ runner.temp }}
         env:
           HOST: ${{ secrets.SMP_HOST }}
